@@ -1,4 +1,6 @@
 ﻿#nullable enable
+using System.Collections.Generic;
+using System.Linq;
 using AlephMapper.Helpers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -8,14 +10,24 @@ using static Microsoft.CodeAnalysis.CSharp.SyntaxFactory;
 namespace AlephMapper.SyntaxRewriters;
 
 /// <summary>
-/// Rewrites collection expressions to explicit constructor calls for expression tree compatibility.
-/// Collection expressions (like []) are not supported in expression trees and cause CS9175.
+/// Rewrites collection expressions (<c>[]</c>, <c>[a, b]</c>, <c>[.. source, c]</c>) into explicit
+/// array/list creations and <see cref="System.Linq.Enumerable"/> calls. Collection expressions are not
+/// allowed in expression trees (CS9175), while the rewritten forms are, and EF Core translates them.
 /// </summary>
 internal sealed partial class InliningResolver
 {
+    private const string EnumerableTypeName = "global::System.Linq.Enumerable";
+    private const string SpreadElementParameterName = "__alephElement";
+
+    private enum CollectionTargetKind
+    {
+        Array,
+        List,
+        Other
+    }
+
     public override SyntaxNode? VisitBinaryExpression(BinaryExpressionSyntax node)
     {
-        // Only handle null-coalescing specially; otherwise defer to default behavior
         if (!node.OperatorToken.IsKind(SyntaxKind.QuestionQuestionToken))
         {
             var rewritten = (BinaryExpressionSyntax?)base.VisitBinaryExpression(node);
@@ -24,270 +36,254 @@ internal sealed partial class InliningResolver
                 : rewritten;
         }
 
-        var rightOriginal = node.Right;
-
-        // Visit both sides to apply any null-conditional rewrites while preserving '??'
+        // Visit both sides to apply nested rewrites (including collection expressions) while preserving '??'.
         var leftVisited = (ExpressionSyntax)(Visit(node.Left) ?? node.Left);
         var rightVisited = (ExpressionSyntax)(Visit(node.Right) ?? node.Right);
 
-        var coalesce = BinaryExpression(
+        return BinaryExpression(
                 SyntaxKind.CoalesceExpression,
                 leftVisited.WithoutTrivia(),
                 Token(SyntaxKind.QuestionQuestionToken).WithTrailingTrivia(Space).WithLeadingTrivia(Space),
                 rightVisited.WithoutTrivia())
             .WithTriviaFrom(node);
+    }
 
-        // If the right side is a collection expression, rewrite it accordingly
-        if (!IsCollectionExpression(rightOriginal) || coalesce is not BinaryExpressionSyntax bes)
+    public override SyntaxNode? VisitCollectionExpression(CollectionExpressionSyntax node)
+    {
+        if (!CanQuerySemanticModel(node) ||
+            model.GetTypeInfo(node).ConvertedType is not { TypeKind: not TypeKind.Error } targetType ||
+            !TryGetCollectionTarget(targetType, out var kind, out var elementType))
         {
-            return coalesce;
+            return base.VisitCollectionExpression(node);
         }
 
-        var rewrittenRight = RewriteCollectionExpression(rightOriginal, node.Left);
-        return bes.WithRight(rewrittenRight);
-    }
+        if (node.Elements.Count == 0)
+            return CreateEmptyCollection(targetType, kind, elementType).WithTriviaFrom(node);
 
-    public override SyntaxNode? VisitAssignmentExpression(AssignmentExpressionSyntax node)
-    {
-        // Handle assignment expressions where the right side is a collection expression
-        if (!IsCollectionExpression(node.Right)) return base.VisitAssignmentExpression(node);
-        var rewritten = RewriteCollectionExpression(node.Right, node.Left);
-        return node
-            .WithLeft((ExpressionSyntax)(Visit(node.Left) ?? node.Left))
-            .WithRight(rewritten);
-    }
-
-    public override SyntaxNode? VisitEqualsValueClause(EqualsValueClauseSyntax node)
-    {
-        // Handle property initializers and variable assignments
-        if (!IsCollectionExpression(node.Value)) return base.VisitEqualsValueClause(node);
-        var rewritten = RewriteCollectionExpression(node.Value, null);
-        return node.WithValue(rewritten);
-    }
-
-    public override SyntaxNode? VisitArgument(ArgumentSyntax node)
-    {
-        // Handle method arguments that are collection expressions
-        if (!IsCollectionExpression(node.Expression)) return base.VisitArgument(node);
-        var rewritten = RewriteCollectionExpression(node.Expression, null);
-        return node.WithExpression(rewritten);
-    }
-
-    private static bool IsCollectionExpression(SyntaxNode node)
-    {
-        // Since we're using Microsoft.CodeAnalysis.CSharp version 4.5.0, 
-        // we don't have access to CollectionExpressionSyntax.
-        // Collection expressions appear as ImplicitArrayCreationExpressionSyntax with empty initializer
-        // or they might be represented differently in the syntax tree.
-
-        // Check for various patterns that might represent collection expressions
-        if (node is ImplicitArrayCreationExpressionSyntax implicitArray)
+        // Consecutive plain elements are grouped; every spread becomes its own segment.
+        var segments = new List<(List<ExpressionSyntax>? Items, ExpressionSyntax? Spread)>();
+        var needsTypeArguments = false;
+        foreach (var element in node.Elements)
         {
-            // Check if it has an empty initializer (which represents [])
-            return implicitArray.Initializer?.Expressions.Count == 0;
+            switch (element)
+            {
+                case ExpressionElementSyntax expressionElement:
+                    var item = VisitExpression(expressionElement.Expression);
+                    if (segments.Count > 0 && segments[segments.Count - 1].Items is { } items)
+                        items.Add(item);
+                    else
+                        segments.Add((new List<ExpressionSyntax> { item }, null));
+                    break;
+                case SpreadElementSyntax spreadElement:
+                    if (!TryRewriteSpread(spreadElement, elementType, out var spread, out var covariant))
+                        return base.VisitCollectionExpression(node);
+                    needsTypeArguments |= covariant;
+                    segments.Add((null, spread));
+                    break;
+                default:
+                    // Element kinds added by newer language versions are left for the compiler to report.
+                    return base.VisitCollectionExpression(node);
+            }
         }
 
-        // Check for literal expressions that might be collection expressions
-        // In some cases, [] might be parsed as a different kind of syntax node
-        if (node is LiteralExpressionSyntax literal)
+        if (segments.Count == 1 && segments[0].Items is { } onlyItems)
         {
-            return literal.Token.ValueText == "[]" || literal.ToString().Trim() == "[]";
+            var initializer = CreateCollectionInitializer(SyntaxKind.CollectionInitializerExpression, onlyItems);
+            ExpressionSyntax? created = kind switch
+            {
+                CollectionTargetKind.Array => CreateArray(elementType, onlyItems),
+                CollectionTargetKind.List => ObjectCreationExpression(ListTypeSyntax(elementType), null, initializer),
+                _ => HasParameterlessConstructor(targetType) && HasAddMethod(targetType)
+                    ? ObjectCreationExpression(TargetTypeSyntax(targetType), null, initializer)
+                    : CreateFromSequence(targetType, CreateArray(elementType, onlyItems)),
+            };
+            return created?.WithTriviaFrom(node) ?? base.VisitCollectionExpression(node);
         }
 
-        // Check for bracketed expressions
-        if (node is BracketedArgumentListSyntax)
+        // Explicit type arguments are only needed when a covariant spread would infer another element type.
+        var typeArgument = needsTypeArguments ? elementType : null;
+        var sequence = segments
+            .Select(segment => segment.Spread ?? CreateArray(elementType, segment.Items!))
+            .Aggregate((left, right) => EnumerableCall("Concat", typeArgument, left, right));
+
+        var result = kind switch
         {
+            CollectionTargetKind.Array => EnumerableCall("ToArray", typeArgument, sequence),
+            CollectionTargetKind.List => EnumerableCall("ToList", typeArgument, sequence),
+            _ => CreateFromSequence(targetType, sequence),
+        };
+        return result?.WithTriviaFrom(node) ?? base.VisitCollectionExpression(node);
+    }
+
+    private ExpressionSyntax VisitExpression(ExpressionSyntax expression) =>
+        ((ExpressionSyntax)(Visit(expression) ?? expression)).WithoutTrivia();
+
+    private bool TryRewriteSpread(SpreadElementSyntax spread, ITypeSymbol elementType, out ExpressionSyntax rewritten, out bool covariant)
+    {
+        rewritten = null!;
+        covariant = false;
+        var sourceType = model.GetTypeInfo(spread.Expression).Type;
+        if (sourceType is null || !TryGetEnumerableElementType(sourceType, out var sourceElementType))
+            return false;
+
+        rewritten = VisitExpression(spread.Expression);
+        var conversion = model.Compilation.ClassifyConversion(sourceElementType, elementType);
+        if (conversion.IsIdentity)
+            return true;
+
+        if (conversion.IsImplicit && conversion.IsReference)
+        {
+            covariant = true; // IEnumerable<T> is covariant; explicit type arguments pick the target element type.
             return true;
         }
 
-        // Check for expressions that look like empty collection expressions
-        var nodeText = node.ToString().Trim();
-        return nodeText == "[]";
+        // Boxing, numeric, nullable and user-defined conversions need an explicit per-element cast.
+        var parameter = IdentifierName(SpreadElementParameterName);
+        var cast = SimpleLambdaExpression(
+                Parameter(Identifier(SpreadElementParameterName)),
+                CastExpression(ElementTypeSyntax(elementType), parameter))
+            .WithArrowToken(Token(SyntaxKind.EqualsGreaterThanToken).WithLeadingTrivia(Space).WithTrailingTrivia(Space));
+        rewritten = InvocationExpression(
+            ParseExpression($"{EnumerableTypeName}.Select"),
+            CreateArgumentList(rewritten, cast));
+        return true;
     }
 
-    private ExpressionSyntax RewriteCollectionExpression(SyntaxNode collectionExpression, SyntaxNode? contextNode)
+    private bool TryGetCollectionTarget(ITypeSymbol targetType, out CollectionTargetKind kind, out ITypeSymbol elementType)
     {
-        // Try to infer the collection type from the context
-        var targetType = InferCollectionType(contextNode, collectionExpression);
+        kind = CollectionTargetKind.Other;
+        elementType = null!;
 
-        // Generate the appropriate constructor call
-        return CreateConstructorExpression(targetType, collectionExpression);
-    }
-
-    private ITypeSymbol? InferCollectionType(SyntaxNode? contextNode, SyntaxNode collectionExpression)
-    {
-        try
+        if (targetType is IArrayTypeSymbol { Rank: 1 } arrayType)
         {
-            // First, try to get the type from the semantic model of the collection expression itself
-            if (CanQuerySemanticModel(collectionExpression))
-            {
-                var typeInfo = model.GetTypeInfo(collectionExpression);
-                if (typeInfo.Type != null && typeInfo.Type.TypeKind != TypeKind.Error)
-                    return typeInfo.Type;
-            }
-
-            // If that fails, try to infer from the context
-            if (contextNode != null)
-            {
-                // For binary expressions (null coalescing), use the left side type
-                if (CanQuerySemanticModel(contextNode))
-                {
-                    var leftTypeInfo = model.GetTypeInfo(contextNode);
-                    if (leftTypeInfo.Type != null)
-                        return leftTypeInfo.Type;
-                }
-
-                // For assignments, get the type of the left side
-                if (contextNode.Parent is AssignmentExpressionSyntax assignment)
-                {
-                    if (CanQuerySemanticModel(assignment.Left))
-                    {
-                        var leftType = model.GetTypeInfo(assignment.Left);
-                        if (leftType.Type != null)
-                            return leftType.Type;
-                    }
-                }
-
-                // For property initializers, look at the property type
-                if (contextNode.Parent is EqualsValueClauseSyntax equalsValue &&
-                    equalsValue.Parent is PropertyDeclarationSyntax property)
-                {
-                    if (CanQuerySemanticModel(property.Type))
-                    {
-                        var propType = model.GetTypeInfo(property.Type);
-                        if (propType.Type != null)
-                            return propType.Type;
-                    }
-                }
-            }
-
-            // Additional context inference: look at the parent assignment expression
-            // Walk up the syntax tree to find assignment context
-            var currentNode = collectionExpression.Parent;
-            while (currentNode != null)
-            {
-                // Look for assignment expressions where we're on the right side
-                if (currentNode is AssignmentExpressionSyntax assignmentExpr &&
-                    IsDescendantOf(collectionExpression, assignmentExpr.Right))
-                {
-                    if (CanQuerySemanticModel(assignmentExpr.Left))
-                    {
-                        var leftSideType = model.GetTypeInfo(assignmentExpr.Left);
-                        if (leftSideType.Type != null)
-                            return leftSideType.Type;
-                    }
-                }
-
-                // Look for binary expressions (null coalescing) where we're on the right side  
-                if (currentNode is BinaryExpressionSyntax binaryExpr &&
-                    binaryExpr.OperatorToken.IsKind(SyntaxKind.QuestionQuestionToken) &&
-                    IsDescendantOf(collectionExpression, binaryExpr.Right))
-                {
-                    if (CanQuerySemanticModel(binaryExpr.Left))
-                    {
-                        var leftSideType = model.GetTypeInfo(binaryExpr.Left);
-                        if (leftSideType.Type != null)
-                            return leftSideType.Type;
-                    }
-                }
-
-                currentNode = currentNode.Parent;
-            }
-
-            // Fallback: look for common collection interfaces and create List<T>
-            return null;
+            kind = CollectionTargetKind.Array;
+            elementType = arrayType.ElementType;
+            return true;
         }
-        catch
+
+        if (targetType is not INamedTypeSymbol namedType || !TryGetEnumerableElementType(namedType, out elementType))
+            return false;
+
+        if (CollectionHelper.IsListType(namedType))
         {
-            return null;
+            kind = CollectionTargetKind.List;
+            return true;
         }
+
+        if (namedType.TypeKind == TypeKind.Interface)
+        {
+            // Mirrors the compiler: mutable interfaces get a List<T>, read-only ones an array.
+            kind = IsGenericCollectionInterface(namedType, "ICollection", "IList")
+                ? CollectionTargetKind.List
+                : IsGenericCollectionInterface(namedType, "IEnumerable", "IReadOnlyCollection", "IReadOnlyList")
+                    ? CollectionTargetKind.Array
+                    : CollectionTargetKind.Other;
+            return kind != CollectionTargetKind.Other;
+        }
+
+        return namedType.TypeKind is TypeKind.Class or TypeKind.Struct;
     }
 
-    private static bool IsDescendantOf(SyntaxNode child, SyntaxNode potentialParent)
+    private static bool IsGenericCollectionInterface(INamedTypeSymbol type, params string[] names) =>
+        type.IsGenericType &&
+        type.OriginalDefinition.ContainingNamespace?.ToDisplayString() == "System.Collections.Generic" &&
+        names.Contains(type.OriginalDefinition.Name);
+
+    private static bool TryGetEnumerableElementType(ITypeSymbol type, out ITypeSymbol elementType)
     {
-        var current = child;
-        while (current != null)
+        if (type is IArrayTypeSymbol arrayType)
         {
-            if (current == potentialParent)
+            elementType = arrayType.ElementType;
+            return true;
+        }
+
+        var enumerable = type is INamedTypeSymbol named && IsGenericCollectionInterface(named, "IEnumerable")
+            ? named
+            : type.AllInterfaces.FirstOrDefault(i => IsGenericCollectionInterface(i, "IEnumerable"));
+        elementType = enumerable?.TypeArguments[0]!;
+        return enumerable is not null;
+    }
+
+    private static bool HasParameterlessConstructor(ITypeSymbol type) =>
+        type.IsValueType ||
+        type is INamedTypeSymbol { IsAbstract: false } named &&
+        named.InstanceConstructors.Any(c => c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public);
+
+    private static bool HasAddMethod(ITypeSymbol type)
+    {
+        for (var current = type; current is not null; current = current.BaseType)
+        {
+            if (current.GetMembers("Add").OfType<IMethodSymbol>().Any(m =>
+                    !m.IsStatic && m.Parameters.Length == 1 && m.DeclaredAccessibility == Accessibility.Public))
                 return true;
-            current = current.Parent;
         }
+
         return false;
     }
 
-    private ExpressionSyntax CreateConstructorExpression(ITypeSymbol? targetType, SyntaxNode originalExpression)
+    private ExpressionSyntax? CreateFromSequence(ITypeSymbol targetType, ExpressionSyntax sequence)
     {
-        if (targetType is INamedTypeSymbol namedType)
+        if (targetType is not INamedTypeSymbol { IsAbstract: false } named ||
+            !named.InstanceConstructors.Any(c =>
+                c.DeclaredAccessibility == Accessibility.Public &&
+                c.Parameters.Length == 1 &&
+                TryGetEnumerableElementType(c.Parameters[0].Type, out _)))
         {
-            // For List<T>, create new List<T>()
-            if (CollectionHelper.IsListType(targetType))
-            {
-                var elementType = CollectionHelper.GetElementType(targetType);
-                if (elementType != null)
-                {
-                    return CreateListConstructor(elementType);
-                }
-            }
-
-            // For arrays T[], create new T[0] or Array.Empty<T>()
-            if (CollectionHelper.IsArrayType(targetType))
-            {
-                var elementType = CollectionHelper.GetElementType(targetType);
-                if (elementType != null)
-                {
-                    return CreateArrayExpression(elementType);
-                }
-            }
-
-            // For IEnumerable<T>, ICollection<T>, etc., default to List<T>
-            if (CollectionHelper.ImplementsGenericIEnumerable(targetType))
-            {
-                var elementType = CollectionHelper.GetElementType(targetType);
-                if (elementType != null)
-                {
-                    return CreateListConstructor(elementType);
-                }
-            }
-
-            // For the exact target type, try to create a constructor
-            return CreateGenericConstructor(namedType);
+            return null;
         }
 
-        // Ultimate fallback - create a generic empty list with string type for common scenarios
-        return ParseExpression("new global::System.Collections.Generic.List<string>()")
-            .WithLeadingTrivia(originalExpression.GetLeadingTrivia())
-            .WithTrailingTrivia(originalExpression.GetTrailingTrivia());
+        return ObjectCreationExpression(TargetTypeSyntax(targetType))
+            .WithArgumentList(CreateArgumentList(sequence));
     }
 
-    private ExpressionSyntax CreateListConstructor(ITypeSymbol elementType)
+    private ExpressionSyntax CreateEmptyCollection(ITypeSymbol targetType, CollectionTargetKind kind, ITypeSymbol elementType) =>
+        kind switch
+        {
+            CollectionTargetKind.Array when targetType is IArrayTypeSymbol =>
+                ParseExpression($"global::System.Array.Empty<{ElementTypeName(elementType)}>()"),
+            CollectionTargetKind.Array or CollectionTargetKind.List =>
+                ObjectCreationExpression(ListTypeSyntax(elementType)).WithArgumentList(ArgumentList()),
+            _ => ObjectCreationExpression(TargetTypeSyntax(targetType)).WithArgumentList(ArgumentList()),
+        };
+
+    private ExpressionSyntax CreateArray(ITypeSymbol elementType, IEnumerable<ExpressionSyntax> items) =>
+        ArrayCreationExpression(
+            ArrayType(ElementTypeSyntax(elementType).WithLeadingTrivia(Space), SingletonList(ArrayRankSpecifier())),
+            CreateCollectionInitializer(SyntaxKind.ArrayInitializerExpression, items));
+
+    private static InitializerExpressionSyntax CreateCollectionInitializer(SyntaxKind kind, IEnumerable<ExpressionSyntax> items) =>
+        InitializerExpression(
+            kind,
+            Token(SyntaxKind.OpenBraceToken).WithLeadingTrivia(Space).WithTrailingTrivia(Space),
+            CreateSeparatedList(items),
+            Token(SyntaxKind.CloseBraceToken).WithLeadingTrivia(Space));
+
+    private static SeparatedSyntaxList<T> CreateSeparatedList<T>(IEnumerable<T> nodes) where T : SyntaxNode
     {
-        var elementTypeName = TypeDisplay.ForSymbol(
-            elementType,
-            elementType.NullableAnnotation,
-            nullablePolicy);
-        return ParseExpression($"new global::System.Collections.Generic.List<{elementTypeName}>()");
+        var list = nodes.ToList();
+        return SeparatedList(list, Enumerable.Repeat(Token(SyntaxKind.CommaToken).WithTrailingTrivia(Space), list.Count - 1));
     }
 
-    private ExpressionSyntax CreateArrayExpression(ITypeSymbol elementType)
-    {
-        // Create Array.Empty<T>() for better performance
-        var elementTypeName = TypeDisplay.ForSymbol(
-            elementType,
-            elementType.NullableAnnotation,
-            nullablePolicy);
-        return ParseExpression($"global::System.Array.Empty<{elementTypeName}>()");
-    }
+    private static ArgumentListSyntax CreateArgumentList(params ExpressionSyntax[] arguments) =>
+        ArgumentList(CreateSeparatedList(arguments.Select(Argument)));
 
-    private ExpressionSyntax CreateGenericConstructor(INamedTypeSymbol namedType)
-    {
-        var typeSyntax = ParseTypeName(TypeDisplay.ForSymbol(
-            namedType,
-            NullableAnnotation.NotAnnotated,
-            nullablePolicy));
+    private ExpressionSyntax EnumerableCall(string method, ITypeSymbol? typeArgument, params ExpressionSyntax[] arguments) =>
+        InvocationExpression(
+            ParseExpression(typeArgument is null
+                ? $"{EnumerableTypeName}.{method}"
+                : $"{EnumerableTypeName}.{method}<{ElementTypeName(typeArgument)}>"),
+            CreateArgumentList(arguments));
 
-        return ObjectCreationExpression(typeSyntax.WithLeadingTrivia(Space))
-            .WithArgumentList(ArgumentList());
-    }
+    private string ElementTypeName(ITypeSymbol elementType) =>
+        TypeDisplay.ForSymbol(elementType, elementType.NullableAnnotation, nullablePolicy);
+
+    private TypeSyntax ElementTypeSyntax(ITypeSymbol elementType) => ParseTypeName(ElementTypeName(elementType));
+
+    private TypeSyntax ListTypeSyntax(ITypeSymbol elementType) =>
+        ParseTypeName($"global::System.Collections.Generic.List<{ElementTypeName(elementType)}>").WithLeadingTrivia(Space);
+
+    private TypeSyntax TargetTypeSyntax(ITypeSymbol targetType) =>
+        ParseTypeName(TypeDisplay.ForSymbol(targetType, NullableAnnotation.NotAnnotated, nullablePolicy)).WithLeadingTrivia(Space);
 }
 
 #nullable restore

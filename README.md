@@ -124,7 +124,11 @@ A `[Projectable]` method returning `bool` also generates an `Expression<Func<T, 
 
 ## Modern C# support
 
-AlephMapper supports compatible C# `switch` expressions and C# 14 instance extension methods and getter-only expression properties. For example:
+AlephMapper supports compatible C# `switch` expressions, collection expressions, and C# 14 instance extension methods and getter-only expression properties.
+
+Collection expressions such as `[]`, `[a, b]` and `[.. order.Lines.Select(ToLineDto)]` are not allowed in expression trees, so generated expressions rewrite them into array or list creations and `Enumerable.Concat`/`ToList`/`ToArray` calls, based on the target type (arrays, `List<T>`, `IEnumerable<T>`/`IReadOnlyList<T>`/`IList<T>`-style interfaces, and concrete collections with an `IEnumerable<T>` constructor or collection initializer).
+
+For example:
 
 ```csharp
 public static partial class OrderExtensions
