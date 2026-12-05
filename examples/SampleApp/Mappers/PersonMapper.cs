@@ -26,14 +26,14 @@ public static partial class PersonMapper
     [Projectable]
     public static Person ToEntity(PersonDto dto) => new()
     {
-        PersonId = dto.Id,
-        FirstName = dto.FirstName,
-        LastName = dto.LastName,
-        EmailAddress = dto.Email,
         BirthDate = dto.DateOfBirth,
+        ContactNumbers = [.. dto.PhoneNumbers.Select(PhoneMapper.ToEntity)],
+        CustomerOrders = [.. dto.Orders.Select(OrderMapper.ToEntity)],
+        EmailAddress = dto.Email,
+        FirstName = dto.FirstName,
         HomeAddress = AddressMapper.ToEntity(dto.Address),
-        ContactNumbers = dto.PhoneNumbers.Select(PhoneMapper.ToEntity).ToList(),
-        CustomerOrders = dto.Orders.Select(OrderMapper.ToEntity).ToList()
+        LastName = dto.LastName,
+        PersonId = dto.Id
     };
 
     // Bulk mapping operations with expression-bodied syntax

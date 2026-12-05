@@ -2,7 +2,7 @@
 
 ## Verified scope
 
-The source tree declares version `0.9.0` in [`Analyzer.Shared.props`](../source/Analyzer.Shared.props). This is a source/package-build version claim, not a claim that 0.9.0 has been published to NuGet. The [installation guide](installation-and-compatibility.md) shows a `0.9.0` reference for a build of this source; check the [NuGet package page](https://www.nuget.org/packages/AlephMapper) for published versions before installing from that feed.
+The source tree declares version `0.9.1` in [`Analyzer.Shared.props`](../source/Analyzer.Shared.props). This is a source/package-build version claim, not a claim that 0.9.1 has been published to NuGet. The [installation guide](installation-and-compatibility.md) shows a `0.9.1` reference for a build of this source; check the [NuGet package page](https://www.nuget.org/packages/AlephMapper) for published versions before installing from that feed.
 
 The package carries separate Roslyn 4.8 and 5.0 analyzer assets. The repository's compiler verifier exercises Roslyn 4.8.0, 4.14.0, 5.0.0, and the installed SDK compiler against a built package. C# 14 extension members require a C# 14 compiler and the Roslyn 5.0 asset. SQLite behavior has integration tests for selected projections; other EF Core providers and every expression shape are not certified by the suite. See [compatibility](installation-and-compatibility.md) and the [extension matrix](extension-members-compatibility-matrix.md).
 
