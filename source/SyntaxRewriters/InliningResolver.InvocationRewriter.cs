@@ -282,7 +282,7 @@ internal sealed partial class InliningResolver(
                         }
 
                         lambda = lambda.WithArrowToken(lambda.ArrowToken.WithLeadingTrivia(Space).WithTrailingTrivia(Space));
-                        var newArgs = SeparatedList([args[0].WithExpression(lambda)]);
+                        var newArgs = SeparatedList([args[0].WithNameColon(null).WithExpression(lambda)]);
                         return node.WithExpression(rewrittenReceiver)
                             .WithArgumentList(node.ArgumentList.WithArguments(newArgs));
                     }

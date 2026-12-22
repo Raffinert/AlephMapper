@@ -65,7 +65,11 @@ internal sealed class AdaptedDestinationRewriter : CSharpSyntaxRewriter
 
         if (originalBody is ImplicitObjectCreationExpressionSyntax && bodyToRewrite is ObjectCreationExpressionSyntax objectCreation)
         {
-            return objectCreation.WithType(SyntaxFactory.ParseTypeName(adaptedDestinationTypeName).WithTriviaFrom(objectCreation.Type));
+            return objectCreation
+                .WithType(SyntaxFactory.ParseTypeName(adaptedDestinationTypeName).WithTriviaFrom(objectCreation.Type))
+                .WithArgumentList(objectCreation.ArgumentList is { } arguments
+                    ? PositionalArguments.Rebind(arguments, adaptedDestinationType, nullablePolicy)
+                    : null);
         }
 
         var destinationCreations = originalBody.DescendantNodesAndSelf()
@@ -108,6 +112,11 @@ internal sealed class AdaptedDestinationRewriter : CSharpSyntaxRewriter
         try
         {
             var argumentList = node.ArgumentList == null ? null : (ArgumentListSyntax?)Visit(node.ArgumentList);
+            if (argumentList != null && targetType != null)
+            {
+                argumentList = PositionalArguments.Rebind(argumentList, targetType, _nullablePolicy);
+            }
+
             var initializer = node.Initializer == null ? null : (InitializerExpressionSyntax?)Visit(node.Initializer);
             return node
                 .WithArgumentList(argumentList)

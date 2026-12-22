@@ -128,6 +128,8 @@ AlephMapper supports compatible C# `switch` expressions, collection expressions,
 
 Collection expressions such as `[]`, `[a, b]` and `[.. order.Lines.Select(ToLineDto)]` are not allowed in expression trees, so generated expressions rewrite them into array or list creations and `Enumerable.Concat`/`ToList`/`ToArray` calls, based on the target type (arrays, `List<T>`, `IEnumerable<T>`/`IReadOnlyList<T>`/`IList<T>`-style interfaces, and concrete collections with an `IEnumerable<T>` constructor or collection initializer).
 
+Named arguments, such as `new OrderDto(Id: order.Id, Name: order.Name)`, are rewritten into positional arguments in generated expressions for the same reason.
+
 For example:
 
 ```csharp
