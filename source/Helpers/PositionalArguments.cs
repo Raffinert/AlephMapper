@@ -120,9 +120,9 @@ internal static class PositionalArguments
             .Where(positional => positional is not null)
             .ToArray();
 
-        var arguments = bindings is [{ } binding] &&
-                        constructors.Count(constructor => AcceptsCount(constructor, binding.Count)) == 1
-            ? binding.Select(bound => bound.Argument).ToArray()
+        var arguments = bindings.Length == 1 &&
+                        constructors.Count(constructor => AcceptsCount(constructor, bindings[0]!.Count)) == 1
+            ? bindings[0]!.Select(bound => bound.Argument).ToArray()
             : named;
         return list.WithArguments(Layout(list.Arguments, arguments));
     }
