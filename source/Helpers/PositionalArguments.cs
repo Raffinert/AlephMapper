@@ -20,6 +20,7 @@ internal static class PositionalArguments
     // Remember how an argument was written, so an adapted destination can bind it by name again.
     private const string NameAnnotation = "AlephMapper.ArgumentName";
     private const string DefaultAnnotation = "AlephMapper.DefaultArgument";
+    private const string PinnedTypeAnnotation = "AlephMapper.PinnedArgumentType";
 
     /// <summary>
     /// Orders <paramref name="arguments"/> by parameter, drops their names, and makes omitted optional
@@ -84,10 +85,22 @@ internal static class PositionalArguments
             separators.Take(Math.Max(0, arguments.Count - 1)));
     }
 
+    /// <summary>Casts an argument to its parameter type, so that no other overload is a better match.</summary>
+    public static ArgumentSyntax PinType(ArgumentSyntax argument, IParameterSymbol parameter, NullablePolicy nullablePolicy)
+    {
+        if (parameter.IsParams || !argument.RefKindKeyword.IsKind(SyntaxKind.None))
+            return argument;
+        var type = ParseTypeName(TypeDisplay.ForSymbol(parameter.Type, parameter.Type.NullableAnnotation, nullablePolicy));
+        return argument
+            .WithExpression(CastExpression(type, ParenthesizedExpression(argument.Expression.WithoutTrivia())).WithTriviaFrom(argument.Expression))
+            .WithAdditionalAnnotations(new SyntaxAnnotation(PinnedTypeAnnotation));
+    }
+
     /// <summary>
     /// Rebinds arguments that were written with names to a constructor of another type. The constructor may
-    /// declare the same parameters in a different order. If no single constructor matches, the names are
-    /// restored so that the compiler reports the mismatch instead of values being swapped silently.
+    /// declare the same parameters in a different order. The adapted argument types are not known here, so
+    /// overloads cannot be resolved: unless exactly one constructor can take the call, the names are restored
+    /// and the compiler selects the overload, or reports an error, instead of values being swapped silently.
     /// </summary>
     public static ArgumentListSyntax Rebind(ArgumentListSyntax list, ITypeSymbol targetType, NullablePolicy nullablePolicy)
     {
@@ -96,28 +109,35 @@ internal static class PositionalArguments
 
         var named = list.Arguments
             .Where(argument => !argument.HasAnnotations(DefaultAnnotation))
-            .Select(RestoreName)
+            .Select(RestoreOriginal)
             .ToArray();
 
-        var candidates = ((targetType as INamedTypeSymbol)?.InstanceConstructors ?? ImmutableArray<IMethodSymbol>.Empty)
-            .Select(constructor => (
-                constructor.Parameters.Length,
-                IsBound: TryCreate(named, constructor.Parameters, nullablePolicy, out var positional),
-                Arguments: positional))
-            .Where(candidate => candidate.IsBound)
-            .GroupBy(candidate => candidate.Length)
-            .OrderBy(group => group.Key)
-            .FirstOrDefault()
-            ?.ToArray();
+        var constructors = ((targetType as INamedTypeSymbol)?.InstanceConstructors ?? ImmutableArray<IMethodSymbol>.Empty)
+            .Where(constructor => constructor.DeclaredAccessibility is not (Accessibility.Private or Accessibility.Protected))
+            .ToArray();
+        var bindings = constructors
+            .Select(constructor => TryCreate(named, constructor.Parameters, nullablePolicy, out var positional) ? positional : null)
+            .Where(positional => positional is not null)
+            .ToArray();
 
-        var arguments = candidates is { Length: 1 }
-            ? candidates[0].Arguments.Select(binding => binding.Argument).ToArray()
+        var arguments = bindings is [{ } binding] &&
+                        constructors.Count(constructor => AcceptsCount(constructor, binding.Count)) == 1
+            ? binding.Select(bound => bound.Argument).ToArray()
             : named;
         return list.WithArguments(Layout(list.Arguments, arguments));
     }
 
-    private static ArgumentSyntax RestoreName(ArgumentSyntax argument)
+    private static bool AcceptsCount(IMethodSymbol constructor, int count) =>
+        constructor.Parameters.Count(parameter => !parameter.IsOptional && !parameter.IsParams) <= count &&
+        (count <= constructor.Parameters.Length || constructor.Parameters.Any(parameter => parameter.IsParams));
+
+    private static ArgumentSyntax RestoreOriginal(ArgumentSyntax argument)
     {
+        // The cast pins an overload of the original type and does not apply to the adapted one.
+        if (argument.HasAnnotations(PinnedTypeAnnotation) &&
+            argument.Expression is CastExpressionSyntax { Expression: ParenthesizedExpressionSyntax pinned })
+            argument = argument.WithExpression(pinned.Expression);
+
         var name = argument.GetAnnotations(NameAnnotation).FirstOrDefault()?.Data;
         return name is null
             ? argument

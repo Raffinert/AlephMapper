@@ -52,7 +52,7 @@ internal sealed partial class InliningResolver
 
         var pinTypes = SelectsAnotherOverload(call, symbol!, original.Select(binding => binding.Argument));
         var arguments = positional
-            .Select(binding => pinTypes ? PinType(binding.Argument, binding.Parameter) : binding.Argument)
+            .Select(binding => pinTypes ? PositionalArguments.PinType(binding.Argument, binding.Parameter, nullablePolicy) : binding.Argument)
             .ToArray();
         return PositionalArguments.Layout(rewritten, arguments);
     }
@@ -77,14 +77,5 @@ internal sealed partial class InliningResolver
         return info.Symbol is null
             ? !info.CandidateSymbols.IsEmpty
             : !SymbolEqualityComparer.Default.Equals(info.Symbol, expected);
-    }
-
-    private ArgumentSyntax PinType(ArgumentSyntax argument, IParameterSymbol parameter)
-    {
-        if (parameter.IsParams || !argument.RefKindKeyword.IsKind(SyntaxKind.None))
-            return argument;
-        var type = ParseTypeName(TypeDisplay.ForSymbol(parameter.Type, parameter.Type.NullableAnnotation, nullablePolicy));
-        return argument.WithExpression(
-            CastExpression(type, ParenthesizedExpression(argument.Expression.WithoutTrivia())).WithTriviaFrom(argument.Expression));
     }
 }

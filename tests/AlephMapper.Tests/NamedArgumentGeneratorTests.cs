@@ -91,6 +91,51 @@ public class NamedArgumentGeneratorTests
     }
 
     [Test]
+    public async Task Adapted_type_with_several_matching_constructors_keeps_names()
+    {
+        // By position, (First, Last) would select the second constructor and swap the two strings.
+        var generated = await GenerateWithoutErrors("""
+            using AlephMapper;
+            public class Order { public string First { get; set; } = ""; public string Last { get; set; } = ""; }
+            public class Original { public Original(string First, string Last) { } }
+            public class Target
+            {
+                public Target(object First, string Last) { }
+                public Target(string Last, string First, int marker = 0) { }
+            }
+            public static partial class Mapper
+            {
+                [Adapt(typeof(Order), typeof(Target), Name = "Adapted", Generate = AdaptGeneration.Map)]
+                public static Original Map(Order order) => new Original(First: order.First, Last: order.Last);
+            }
+            """);
+
+        await Assert.That(generated).Contains("new global::Target(First: order.First, Last: order.Last)");
+    }
+
+    [Test]
+    public async Task Cast_pinning_an_original_overload_is_not_applied_to_the_adapted_type()
+    {
+        var generated = await GenerateWithoutErrors("""
+            using AlephMapper;
+            public class Order { }
+            public class Original
+            {
+                public Original(string link) { }
+                public Original(System.Uri other) { }
+            }
+            public class Target { public Target(System.Version other) { } }
+            public static partial class Mapper
+            {
+                [Adapt(typeof(Order), typeof(Target), Name = "Adapted")]
+                public static Original Map(Order order) => new(other: null);
+            }
+            """);
+
+        await Assert.That(generated).Contains("new global::Target(null)");
+    }
+
+    [Test]
     public async Task Update_methods_keep_named_arguments()
     {
         var generated = await GenerateWithoutErrors("""
