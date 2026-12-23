@@ -158,6 +158,23 @@ public class SemanticRegressionTests
     }
 
     [Test]
+    public async Task Plain_method_group_preserves_overload_binding_with_parameter_variance()
+    {
+        var project = SemanticRegressionMapper.ConvertNullableStringPlainExpression().Compile();
+
+        await Assert.That(project(new SemanticStringReceiver())).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task Chained_conditional_method_group_preserves_overload_binding_with_parameter_variance()
+    {
+        var project = SemanticRegressionMapper.ConvertNullableStringLengthExpression().Compile();
+
+        await Assert.That(project(new SemanticStringReceiver())).IsEqualTo(0);
+        await Assert.That(project(null)).IsNull();
+    }
+
+    [Test]
     public async Task Conditional_method_group_preserves_overload_binding_with_parameter_variance()
     {
         var project = SemanticRegressionMapper.ConvertNullableStringExpression().Compile();
@@ -430,6 +447,14 @@ public static partial class SemanticRegressionMapper
     [Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite)]
     public static string? ConvertNullableString(SemanticStringReceiver? receiver) =>
         receiver?.Use(ConvertObject);
+
+    [Projectable]
+    public static string? ConvertNullableStringPlain(SemanticStringReceiver receiver) =>
+        receiver.Use(ConvertObject);
+
+    [Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite)]
+    public static int? ConvertNullableStringLength(SemanticStringReceiver? receiver) =>
+        receiver?.Use(ConvertObject)!.Length;
 
     private static string? ConvertObject(object? value) => Convert.ToString(value);
 
