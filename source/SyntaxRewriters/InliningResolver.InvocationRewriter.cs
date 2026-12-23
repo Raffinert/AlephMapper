@@ -228,8 +228,8 @@ internal sealed partial class InliningResolver(
         var firstArgExpression = args.Count > 0 ? args[0].Expression : null;
         var isConditionalAccess = node.Parent is ConditionalAccessExpressionSyntax;
 
-        // Handle method-group arguments first (Select(MapToX))
-        if (!isConditionalAccess && firstArgExpression is IdentifierNameSyntax or MemberAccessExpressionSyntax or GenericNameSyntax or QualifiedNameSyntax
+        // Expanding the selector leaves the invocation in place for the null-conditional rewriter.
+        if (firstArgExpression is IdentifierNameSyntax or MemberAccessExpressionSyntax or GenericNameSyntax or QualifiedNameSyntax
             or AliasQualifiedNameSyntax)
         {
             var methodGroup = ResolveMethodGroupSymbol(firstArgExpression);
@@ -282,7 +282,7 @@ internal sealed partial class InliningResolver(
                         }
 
                         lambda = lambda.WithArrowToken(lambda.ArrowToken.WithLeadingTrivia(Space).WithTrailingTrivia(Space));
-                        var newArgs = SeparatedList([args[0].WithNameColon(null).WithExpression(lambda)]);
+                        var newArgs = args.Replace(args[0], args[0].WithNameColon(null).WithExpression(lambda));
                         return node.WithExpression(rewrittenReceiver)
                             .WithArgumentList(node.ArgumentList.WithArguments(newArgs));
                     }
