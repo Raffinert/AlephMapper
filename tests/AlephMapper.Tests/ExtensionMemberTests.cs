@@ -284,7 +284,7 @@ public class ExtensionMemberTests
             {
                 extension(Input source)
                 {
-                    [Adapt(typeof(Input), typeof(ReadOnlyDto), Generate = AdaptGeneration.Expression, Name = "MapReadOnly")]
+                    [Adapt(typeof(Input), typeof(ReadOnlyDto), Generate = AdaptGeneration.Expression, Name = "MapReadOnly", NullConditionalRewrite = NullConditionalRewrite.Ignore)]
                     public Dto Map() => source?.MapNonNullable();
                     private Dto MapNonNullable() => new Dto
                     {
