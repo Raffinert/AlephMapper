@@ -84,7 +84,7 @@ These are the diagnostic IDs declared by the current generator in [`DiagnosticDe
 
 ## AM0021
 
-**Mapper declaration cannot contain generated companions · Warning.** The mapper declaration is ineligible, typically because the mapper is not a `static partial` class or a nested mapper has an enclosing type that is not a `partial class`. Declare the mapper as `public static partial class Mapper` and every enclosing type as a `partial class`; a containing struct or record is unsupported. Its companions are omitted. C# 14 extension-member declaration failures report [AM0020](#am0020) instead.
+**Mapper declaration cannot contain generated companions · Warning.** The mapper declaration is ineligible, typically because the mapper or one of its enclosing types is not a `partial` class, record, or struct. Add `partial` to each of them. It is also reported for an attribute on an instance method; mapping methods must be `static`. Its companions are omitted. C# 14 extension-member declaration failures report [AM0020](#am0020) instead.
 
 ## AM0022
 
