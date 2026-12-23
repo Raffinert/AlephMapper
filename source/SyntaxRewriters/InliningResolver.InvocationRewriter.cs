@@ -256,6 +256,13 @@ internal sealed partial class InliningResolver(
                     var delInvoke = TryGetDelegateInvoke(invokedMethod, 0);
                     if (delInvoke is { Parameters.Length: > 0 } && delInvoke.Parameters.Length == callee.MethodSymbol.Parameters.Length)
                     {
+                        // A target-typed lambda would bind its body using the delegate's parameter types.
+                        if (isConditionalAccess && !delInvoke.Parameters.Select(p => p.Type).SequenceEqual(
+                                methodGroup.Parameters.Select(p => p.Type), SymbolEqualityComparer.Default))
+                        {
+                            return base.VisitInvocationExpression(node);
+                        }
+
                         var lambdaParams = callee.Parameters
                             .Select(p => Parameter(Identifier(p.Name)))
                             .ToArray();

@@ -158,6 +158,15 @@ public class SemanticRegressionTests
     }
 
     [Test]
+    public async Task Conditional_method_group_preserves_overload_binding_with_parameter_variance()
+    {
+        var project = SemanticRegressionMapper.ConvertNullableStringExpression().Compile();
+
+        await Assert.That(project(new SemanticStringReceiver())).IsEqualTo(string.Empty);
+        await Assert.That(project(null)).IsNull();
+    }
+
+    [Test]
     public async Task Inlined_switch_arm_keeps_cast_coalesce_and_return_conversions()
     {
         var half = SemanticRegressionMapper.CastSwitchArmExpression().Compile();
@@ -402,6 +411,12 @@ public static partial class SemanticRegressionMapper
         Subordinates = source.Subordinates?.Select(SemanticSubordinateDto.GetProjection)
     };
 
+    [Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite)]
+    public static string? ConvertNullableString(SemanticStringReceiver? receiver) =>
+        receiver?.Use(ConvertObject);
+
+    private static string? ConvertObject(object? value) => Convert.ToString(value);
+
     [Projectable]
     public static int[] NormalizeTwice(SemanticNormalizationSource source) =>
         source.Items.Select(Normalize).Select(Normalize).ToArray();
@@ -455,6 +470,11 @@ public sealed class SemanticNode
 public sealed class SemanticItem
 {
     public int Value { get; set; }
+}
+
+public sealed class SemanticStringReceiver
+{
+    public string? Use(Func<string?, string?> callback) => callback(null);
 }
 
 public sealed class SemanticSubordinatesDto
