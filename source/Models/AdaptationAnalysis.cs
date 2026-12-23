@@ -12,14 +12,18 @@ internal sealed class AdaptationAnalysis(
     INamedTypeSymbol destinationType,
     string? generatedName,
     AdaptGeneration generation,
-    NullConditionalRewrite nullStrategy,
+    NullConditionalRewrite? nullStrategy,
     SourceLocationModel? location)
 {
     public INamedTypeSymbol SourceType { get; } = sourceType;
     public INamedTypeSymbol DestinationType { get; } = destinationType;
     public string? GeneratedName { get; } = generatedName;
     public AdaptGeneration Generation { get; } = generation;
-    public NullConditionalRewrite NullStrategy { get; } = nullStrategy;
+    /// <summary>The policy of the expression companion.</summary>
+    public NullConditionalRewrite ExpressionNullStrategy { get; } = nullStrategy ?? NullConditionalRewrite.Rewrite;
+
+    /// <summary>The policy of the mapping method. The expression default does not apply to it.</summary>
+    public NullConditionalRewrite MapNullStrategy { get; } = nullStrategy ?? NullConditionalRewrite.Ignore;
     public SourceLocationModel? Location { get; } = location;
 }
 

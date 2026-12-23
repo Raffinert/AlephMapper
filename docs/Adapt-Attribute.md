@@ -53,13 +53,15 @@ internal sealed class AdaptAttribute : Attribute
 
 `SourceType` and `DestinationType` are required `typeof(...)` constructor arguments. Each `[Adapt]` is independent, so a method may be adapted to multiple pairs.
 
-`NullConditionalRewrite` applies while helper methods are inlined for that adaptation. It uses the same policies as `[Projectable]`, and applies to both the generated mapping method and the expression because they share one body. It does not affect update methods:
+`NullConditionalRewrite` applies while helper methods are inlined for that adaptation. It uses the same policies as `[Projectable]`:
 
 | Value | Effect |
 | --- | --- |
 | `None` | Leaves null-conditionals unchanged. |
 | `Ignore` | Treats a null-conditional access as ordinary member access. |
-| `Rewrite` | Rewrites it to an explicit null check. This is the default. |
+| `Rewrite` | Rewrites it to an explicit null check. |
+
+When the property is not set, the expression uses `Rewrite` and the mapping method uses `Ignore`. An explicit value applies to both. If an expression that uses the default cannot be rewritten (`AM0016`), only the expression is omitted. Update methods are not affected by this property.
 
 ## Basic usage
 

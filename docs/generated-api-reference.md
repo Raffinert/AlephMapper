@@ -10,7 +10,7 @@ Classic mappings are `static`, expression-bodied methods in a `static partial` c
 | --- | --- | --- |
 | `[Projectable]` | Class, method, property | `NullConditionalRewrite.Rewrite` |
 | `[Updatable]` | Class, method | `CollectionPropertiesPolicy.Skip` |
-| `[Adapt]` | Method | `Map | Expression`, `NullConditionalRewrite.Rewrite`; `Name` is required for expression generation |
+| `[Adapt]` | Method | `Map | Expression`, `NullConditionalRewrite.Rewrite` for the expression and `Ignore` for the mapping method; `Name` is required for expression generation |
 
 Generated companions are public static members of the containing mapper class. The handwritten method keeps its own declared accessibility and ordinary C# behavior. The generated members carry method type parameters and constraints where supported; `[Adapt]` on a generic mapping method reports [AM0018](diagnostics.md#am0018).
 

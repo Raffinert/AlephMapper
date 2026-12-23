@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Testing;
 
 namespace AlephMapper.Tests;
@@ -34,7 +35,7 @@ public class NullConditionalDefaultTests
     }
 
     [Test]
-    public async Task Adapt_rewrites_null_conditionals_by_default()
+    public async Task Adapt_rewrites_null_conditionals_only_in_the_expression_by_default()
     {
         var (generated, _) = await Generate("""
             public static partial class Mapper
@@ -44,8 +45,23 @@ public class NullConditionalDefaultTests
             }
             """);
 
-        // The mapping method and the expression share one body.
-        await Assert.That(generated.Split("City = (person.Address != null").Length - 1).IsEqualTo(2);
+        await Assert.That(Member(generated, "MapEmployee")).Contains("City = person.Address.City");
+        await Assert.That(Member(generated, "MapEmployeeExpression")).Contains("City = (person.Address != null");
+    }
+
+    [Test]
+    public async Task Explicit_adapt_policy_applies_to_the_mapping_method_and_the_expression()
+    {
+        var (generated, _) = await Generate("""
+            public static partial class Mapper
+            {
+                [Adapt(typeof(Employee), typeof(EmployeeDto), Name = "MapEmployee", NullConditionalRewrite = NullConditionalRewrite.Rewrite)]
+                public static PersonDto Map(Person person) => new() { City = person.Address?.City };
+            }
+            """);
+
+        await Assert.That(Member(generated, "MapEmployee")).Contains("City = (person.Address != null");
+        await Assert.That(Member(generated, "MapEmployeeExpression")).Contains("City = (person.Address != null");
     }
 
     [Test]
@@ -64,21 +80,43 @@ public class NullConditionalDefaultTests
     }
 
     [Test]
-    public async Task Unstable_receiver_reports_AM0016_by_default()
+    public async Task Unstable_receiver_omits_only_expressions_by_default()
     {
         var (generated, diagnostics) = await Generate("""
             public static partial class Mapper
             {
                 [Projectable]
-                [Adapt(typeof(Employee), typeof(EmployeeDto), Name = "MapEmployee")]
+                [Adapt(typeof(Employee), typeof(EmployeeDto), Name = "MapEmployee",
+                    Generate = AdaptGeneration.Map | AdaptGeneration.Expression | AdaptGeneration.Update)]
                 public static PersonDto Map(Person person) => new() { City = person.Others.FirstOrDefault()?.City };
             }
             """);
 
         await Assert.That(diagnostics.Count(id => id == "AM0016")).IsEqualTo(2);
         await Assert.That(generated).DoesNotContain("MapExpression");
-        await Assert.That(generated).DoesNotContain("MapEmployee");
+        await Assert.That(generated).DoesNotContain("MapEmployeeExpression");
+        await Assert.That(generated).Contains("MapEmployee(global::Employee person) =>");
+        await Assert.That(generated).Contains("MapEmployee(global::Employee person, global::EmployeeDto dest)");
     }
+
+    [Test]
+    public async Task Map_only_adaptation_does_not_report_AM0016_by_default()
+    {
+        var (generated, diagnostics) = await Generate("""
+            public static partial class Mapper
+            {
+                [Adapt(typeof(Employee), typeof(EmployeeDto), Name = "MapEmployee", Generate = AdaptGeneration.Map)]
+                public static PersonDto Map(Person person) => new() { City = person.Others.FirstOrDefault()?.City };
+            }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("MapEmployee(global::Employee person) =>");
+    }
+
+    private static string Member(string generated, string name) =>
+        CSharpSyntaxTree.ParseText(generated).GetRoot().DescendantNodes()
+            .OfType<MethodDeclarationSyntax>().Single(method => method.Identifier.ValueText == name).ToString();
 
     private static async Task<(string Generated, string[] Diagnostics)> Generate(string mapper)
     {

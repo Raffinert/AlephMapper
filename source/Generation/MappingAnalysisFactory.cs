@@ -119,7 +119,7 @@ internal static class MappingAnalysisFactory
 
             string? name = null;
             var generation = AdaptGeneration.Map | AdaptGeneration.Expression;
-            var nullStrategy = NullConditionalRewrite.Rewrite;
+            NullConditionalRewrite? nullStrategy = null;
             foreach (var namedArgument in attribute.NamedArguments)
             {
                 if (namedArgument.Key == nameof(AdaptAttribute.Name))

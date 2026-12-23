@@ -66,7 +66,7 @@ internal static class AdaptationMemberEmitter
                 continue;
             }
 
-            var inliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, false, adaptation.NullStrategy, details.NullablePolicy);
+            var inliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, false, adaptation.MapNullStrategy, details.NullablePolicy);
             var inlinedBody = ((ExpressionSyntax)inliner.Visit(mapping.BodySyntax.Expression)!)
                 .WithoutLeadingTrivia()
                 .WithoutTrailingTrivia();
@@ -134,6 +134,36 @@ internal static class AdaptationMemberEmitter
                 adaptation.DestinationType,
                 details.NullablePolicy);
             var adaptedBodyText = PrettyPrinter.Print(adaptedBody, 2);
+            var adaptedExpressionText = adaptedBodyText;
+            if (generateExpression && adaptation.ExpressionNullStrategy != adaptation.MapNullStrategy)
+            {
+                // Without an explicit policy only the expression rewrites null-conditionals, so it needs its own
+                // body, and a receiver that cannot be rewritten must not remove the other companions.
+                var expressionInliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, false, adaptation.ExpressionNullStrategy, details.NullablePolicy);
+                var inlinedExpressionBody = ((ExpressionSyntax)expressionInliner.Visit(mapping.BodySyntax.Expression)!)
+                    .WithoutLeadingTrivia()
+                    .WithoutTrailingTrivia();
+                if (expressionInliner.UnsafeConditionalReceivers.FirstOrDefault() is { } unsafeExpressionReceiver)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        DiagnosticDescriptors.UnsafeNullConditionalReceiver,
+                        unsafeExpressionReceiver.Location,
+                        mapping.MethodSymbol.Name,
+                        unsafeExpressionReceiver.Expression.ToString()));
+                    generateExpression = false;
+                }
+                else
+                {
+                    adaptedExpressionText = PrettyPrinter.Print(AdaptedDestinationRewriter.Rewrite(
+                        mapping.BodySyntax.Expression,
+                        inlinedExpressionBody,
+                        mapping.SemanticModel,
+                        mapping.ReturnType,
+                        destinationTypeName,
+                        adaptation.DestinationType,
+                        details.NullablePolicy), 2);
+                }
+            }
 
             var adaptationParameterTypes = new[] { adaptation.SourceType }.Concat(mapping.Parameters.Skip(1).Select(p => p.Type)).ToArray();
             var mapSignature = MethodSignature.Build(adaptationName, adaptationParameterTypes);
@@ -162,7 +192,7 @@ internal static class AdaptationMemberEmitter
             {
 
                 var functionArguments = string.Join(", ", new[] { sourceTypeName, destinationTypeName });
-                EmitExpressionMember(details, expressionName, functionArguments, adaptedBodyText, context);
+                EmitExpressionMember(details, expressionName, functionArguments, adaptedExpressionText, context);
             }
 
             if (generateUpdate)

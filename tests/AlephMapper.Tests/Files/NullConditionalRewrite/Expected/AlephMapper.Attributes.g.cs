@@ -125,6 +125,10 @@ internal sealed class AdaptAttribute : Attribute
     /// <summary>
     /// Gets or sets how null-conditional operators are handled.
     /// </summary>
+    /// <remarks>
+    /// When not set, only the generated expression rewrites null-conditional operators; the generated mapping
+    /// method uses <c>NullConditionalRewrite.Ignore</c>. A value set here applies to both.
+    /// </remarks>
     public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Rewrite;
 }
 
