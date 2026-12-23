@@ -16,7 +16,7 @@ AlephMapper is a compile-time C# source generator. It turns your handwritten, ex
 dotnet add package AlephMapper
 ```
 
-Add `[Projectable]` to a `static`, expression-bodied method in a `static partial` class:
+Add `[Projectable]` to a `static` method with a single-expression body in a `partial` type, such as a mapper class or [the DTO itself](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md#mappings-declared-on-a-dto):
 
 ```csharp
 using AlephMapper;

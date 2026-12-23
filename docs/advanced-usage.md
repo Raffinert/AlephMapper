@@ -10,7 +10,7 @@ For a short introduction, start with the [README](../README.md). AlephMapper cre
 | `[Updatable]` | An overload with a final destination parameter named `dest` |
 | `[Adapt]` | Only the explicitly requested adapted map/expression/update members |
 
-Classic mapping methods must be `static`, expression-bodied, and contained in a `static partial` class. `[Projectable]` and `[Updatable]` can be applied to a classic method or its containing class. `[Adapt]` is method-level.
+Classic mapping methods must be `static`, consist of a single expression (`=> expression` or `{ return expression; }`), and be contained in a `partial` class, record, or struct. The type itself does not have to be static; see [mappings declared on a DTO](#mappings-declared-on-a-dto). `[Projectable]` and `[Updatable]` can be applied to a classic method or its containing class. `[Adapt]` is method-level.
 
 Generated expressions do not imply that every expression node is translatable by EF Core or its provider. Pass the generated factory's output to `Select`/`Where`, rather than assuming an ordinary call such as `Select(x => Mapper.Map(x))` will be translated.
 
@@ -61,6 +61,34 @@ public static partial class ProductMapper
 The generated projection substitutes the extension body instead of leaving an opaque `FormatPrice` call.
 
 C# 14 extension blocks support instance methods and expression-bodied getter-only instance properties with the documented restrictions. Supported instance methods may generate projection, update, and adaptation companions, while properties are projection-only. See the [extension compatibility matrix](extension-members-compatibility-matrix.md).
+
+## Mappings declared on a DTO
+
+A mapping can live on the type it creates. Make the type `partial` and annotate the static method:
+
+```csharp
+public partial record UserGroupDto : BaseAuditableEntityDto
+{
+    public string Label { get; init; } = string.Empty;
+
+    [Projectable]
+    public static UserGroupDto? GetProjection(UserGroup? entity)
+    {
+        return entity == null ? null : new UserGroupDto
+        {
+            Id = entity.Id,
+            Label = entity.Label
+        };
+    }
+}
+```
+
+This generates `UserGroupDto.GetProjectionExpression()`. A handwritten factory such as `entity => GetProjection(entity)` can return it instead: that lambda contains only an opaque method call, which a database provider cannot translate.
+
+- Other mappings inline it, including `UserGroupDto.GetProjection(user.Group)` and `user.Groups.Select(UserGroupDto.GetProjection)`.
+- Static methods of non-static types are inlined only when the type or one of its methods has an AlephMapper attribute. Ordinary factories, such as `Money.From(amount)`, stay as calls.
+- An attribute on the type applies to all its supported static methods. Annotate individual methods when the type also has other static members.
+- An inlined body must be usable from the mapper that inlines it, so avoid private constructors and constants in mappings that other types call.
 
 ## Null-conditional expressions
 
@@ -163,9 +191,9 @@ Inspect the generated source for inlined helpers, adapted members, null handling
 
 For every `AMxxxx` ID, default severity, cause, fix, and missing-companion consequence, use the [diagnostic catalog](diagnostics.md). For exact companion signatures, see the [generated API reference](generated-api-reference.md).
 
-- **Missing generated method:** check `static partial` mapper declaration, expression-bodied mapping, and attribute placement. For C# 14 extension members, verify Roslyn 5.0+ and the supported member forms (`AM0020`).
+- **Missing generated method:** check that the mapper and its enclosing types are `partial`, the method is `static` with a single-expression body, and the attribute placement. For C# 14 extension members, verify Roslyn 5.0+ and the supported member forms (`AM0020`).
 - **EF Core cannot translate a projection:** inspect the generated expression and the provider exception. A generated C# expression tree does not guarantee SQL translation.
-- **Helper was not inlined:** use a supported, visible, expression-bodied method; cyclic helper calls are rejected (`AM0002`/`AM0003`).
+- **Helper was not inlined:** use a supported, visible method with a single-expression body, in a static class or in a type with an AlephMapper attribute; cyclic helper calls are rejected (`AM0002`/`AM0003`).
 - **Null reference after `?.`:** the default is `Ignore`; opt into `NullConditionalRewrite.Rewrite` where needed.
 - **Adaptation failed:** check used members, constructors, destination writeability, and `Name` for expression generation. See the [`[Adapt]` guide](Adapt-Attribute.md).
 - **Generated member collision or invalid mapper class:** check diagnostics `AM0021`/`AM0022`.

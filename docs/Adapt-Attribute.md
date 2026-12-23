@@ -63,7 +63,7 @@ internal sealed class AdaptAttribute : Attribute
 
 ## Basic usage
 
-The template must be an expression-bodied static method in a `static partial` class and must have at least one parameter. The first parameter is the adapted source; the return type is the template destination. Any remaining parameters are retained unchanged.
+The template must be a static method with a single-expression body (`=> expression` or `{ return expression; }`) in a `partial` class, record, or struct, and must have at least one parameter. The first parameter is the adapted source; the return type is the template destination. Any remaining parameters are retained unchanged.
 
 ```csharp
 using AlephMapper;

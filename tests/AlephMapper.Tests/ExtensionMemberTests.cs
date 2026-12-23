@@ -449,7 +449,7 @@ public class ExtensionMemberTests
     [Test]
     [Arguments("static", "Projectable")]
     [Arguments("static", "Updatable")]
-    [Arguments("partial", "Projectable")]
+    [Arguments("", "Projectable")]
     public async Task Invalid_classic_mapper_declarations_skip_only_affected_mapper(string modifiers, string attribute)
     {
         var source = "using AlephMapper; public class Input { public int Value {get;set;} } public class Dto {public int Value {get;set;} } public " + modifiers + " class Bad { [" + attribute + "] public static Dto Map(Input value) => new() {Value=value.Value}; } public static partial class Good { [Projectable] public static int Map(int value) => value; }";
