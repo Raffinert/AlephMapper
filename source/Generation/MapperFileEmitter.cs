@@ -90,7 +90,7 @@ internal static class MapperFileEmitter
             position = member.IndexOf('\n', position) + 1;
         }
 
-        return member.Insert(position, "    " + GeneratedCodeAttribute + Environment.NewLine);
+        return member.Insert(position, new StringBuilder("    ").AppendLine(GeneratedCodeAttribute).ToString());
     }
 
     private static string GetTypeKeyword(INamedTypeSymbol type) => (type.IsRecord, type.IsValueType) switch
