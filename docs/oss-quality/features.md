@@ -18,7 +18,7 @@ Priorities: **P1** means a stable-contract improvement; **P2** means a scoped en
 
 ## F-01 — P1: make transformation semantics enforceable
 
-**Existing contract:** `NullConditionalRewrite.Ignore` removes `?.` from generated expressions by default. `Rewrite` preserves supported null checks but restricts unsafe receivers. Switch lowering and helper substitution may change evaluation count or order. These behaviors are documented and some are intentionally tested.
+**Existing contract:** `NullConditionalRewrite.Rewrite`, the default since 0.10.0, preserves supported null checks but restricts unsafe receivers. `Ignore` removes `?.` from generated expressions. Switch lowering and helper substitution may change evaluation count or order. These behaviors are documented and some are intentionally tested.
 
 **Opportunity:** provide an opt-in strict semantic policy that diagnoses transformations unable to meet a defined evaluation contract. Diagnose obvious risky expressions conservatively; do not claim to prove arbitrary C# purity. Even a property getter may have side effects.
 

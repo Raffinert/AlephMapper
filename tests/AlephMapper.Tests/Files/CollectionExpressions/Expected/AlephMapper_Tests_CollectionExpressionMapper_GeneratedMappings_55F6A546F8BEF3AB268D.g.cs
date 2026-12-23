@@ -15,7 +15,7 @@ partial class CollectionExpressionMapper
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Null handling strategy: Null-conditional operators are ignored and treated as regular member access.
+    /// Null handling strategy: Null-conditional operators are rewritten as explicit null checks for better compatibility.
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.CollectionExpressionChild, global::AlephMapper.Tests.CollectionExpressionChildDto>> ToChildDtoExpression() =>
@@ -29,7 +29,7 @@ partial class CollectionExpressionMapper
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Null handling strategy: Null-conditional operators are ignored and treated as regular member access.
+    /// Null handling strategy: Null-conditional operators are rewritten as explicit null checks for better compatibility.
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.CollectionExpressionSource, global::AlephMapper.Tests.CollectionExpressionTarget>> MapExpression() =>

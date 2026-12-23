@@ -1,6 +1,6 @@
 # F-01 design: opt-in strict transformation checks
 
-**Status: design only.** No strict option or strict-mode diagnostic is shipped in 0.8.3. The current default behavior, including `NullConditionalRewrite.Ignore`, remains unchanged. This proposal defines a conservative first increment for a later compatible release; an API name and public release decision are still required.
+**Status: design only.** No strict option or strict-mode diagnostic is shipped in 0.8.3. This proposal does not change default behavior. (`NullConditionalRewrite.Rewrite` became the default in 0.10.0.) This proposal defines a conservative first increment for a later compatible release; an API name and public release decision are still required.
 
 ## Contract and scope
 

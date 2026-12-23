@@ -16,7 +16,7 @@ partial class ConditionalExtensionTestPersonMapper
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Null handling strategy: Null-conditional operators are ignored and treated as regular member access.
+    /// Null handling strategy: Null-conditional operators are rewritten as explicit null checks for better compatibility.
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.ExtensionTestPerson, global::AlephMapper.Tests.ExtensionTestPersonDto>> ToDtoExpression() =>
@@ -24,12 +24,14 @@ partial class ConditionalExtensionTestPersonMapper
         {
             Id = person.Id,
             Name = person.Name,
-            Address = new global::AlephMapper.Tests.ExtensionTestAddressDto
-            {
-                Street = person.Address.Street,
-                City = person.Address.City,
-                PostalCode = person.Address.PostalCode,
-                FormattedAddress = $"{person.Address.Street}, {person.Address.City} {person.Address.PostalCode}"
-            }
+            Address = (person.Address != null
+                ? (new global::AlephMapper.Tests.ExtensionTestAddressDto
+                {
+                    Street = person.Address.Street,
+                    City = person.Address.City,
+                    PostalCode = person.Address.PostalCode,
+                    FormattedAddress = $"{person.Address.Street}, {person.Address.City} {person.Address.PostalCode}"
+                })
+                : (global::AlephMapper.Tests.ExtensionTestAddressDto)null)
         };
 }
