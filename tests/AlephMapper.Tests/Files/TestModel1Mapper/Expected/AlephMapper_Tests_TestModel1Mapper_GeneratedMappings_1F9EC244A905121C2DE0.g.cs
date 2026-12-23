@@ -15,7 +15,7 @@ partial class TestModel1Mapper
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Null handling strategy: Null-conditional operators are ignored and treated as regular member access.
+    /// Null handling strategy: Null-conditional operators are rewritten as explicit null checks for better compatibility.
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.TestModel1, global::AlephMapper.Tests.TestModel1Dto>> MapToTestModel1DtoExpression() =>

@@ -64,16 +64,16 @@ C# 14 extension blocks support instance methods and expression-bodied getter-onl
 
 ## Null-conditional expressions
 
-The default `NullConditionalRewrite.Ignore` **removes** `?.` from generated expressions. The original handwritten C# method retains ordinary null-conditional semantics. Choose a policy deliberately when a nullable path is significant.
+The default `NullConditionalRewrite.Rewrite` turns `?.` into an explicit null check, so generated expressions follow the handwritten C# method. `Ignore` was the default before 0.10.0.
 
 | Policy | Generated behavior |
 | --- | --- |
-| `Ignore` (default) | Removes `?.`: `person.Address?.City` becomes `person.Address.City` |
-| `Rewrite` | Generates an explicit null check and conditional result |
+| `Rewrite` (default) | Generates an explicit null check and conditional result; reports `AM0016` when the receiver cannot be repeated safely |
+| `Ignore` | Removes `?.`: `person.Address?.City` becomes `person.Address.City` |
 | `None` | Does not generate the expression for unsupported null-conditional syntax; reports `AM0017` |
 
 ```csharp
-[Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite)]
+[Projectable]
 public static partial class PersonMapper
 {
     public static PersonDto ToDto(Person person) => new()
@@ -164,9 +164,10 @@ Inspect the generated source for inlined helpers, adapted members, null handling
 For every `AMxxxx` ID, default severity, cause, fix, and missing-companion consequence, use the [diagnostic catalog](diagnostics.md). For exact companion signatures, see the [generated API reference](generated-api-reference.md).
 
 - **Missing generated method:** check `static partial` mapper declaration, expression-bodied mapping, and attribute placement. For C# 14 extension members, verify Roslyn 5.0+ and the supported member forms (`AM0020`).
+- **Expression missing with `AM0016`:** a receiver such as `items.FirstOrDefault()?.Name` cannot be repeated for a null check. Move the member access into the query, as in `items.Select(item => item.Name).FirstOrDefault()`, or select `NullConditionalRewrite.Ignore`.
 - **EF Core cannot translate a projection:** inspect the generated expression and the provider exception. A generated C# expression tree does not guarantee SQL translation.
 - **Helper was not inlined:** use a supported, visible, expression-bodied method; cyclic helper calls are rejected (`AM0002`/`AM0003`).
-- **Null reference after `?.`:** the default is `Ignore`; opt into `NullConditionalRewrite.Rewrite` where needed.
+- **Null reference after `?.`:** check whether the mapper selects `NullConditionalRewrite.Ignore`, which removes the null check. The default `Rewrite` keeps it.
 - **Adaptation failed:** check used members, constructors, destination writeability, and `Name` for expression generation. See the [`[Adapt]` guide](Adapt-Attribute.md).
 - **Generated member collision or invalid mapper class:** check diagnostics `AM0021`/`AM0022`.
 

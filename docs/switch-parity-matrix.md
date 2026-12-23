@@ -9,7 +9,7 @@ S01 introduces a structured lowering result carrying symbol-identity bindings fo
 This is tested syntax coverage, not a claim of complete ExpressiveSharp parity.
 Original bound Roslyn operations inform readable C# syntax generation; expression
 factory calls, blocks, side-effect policing, and evaluation-once semantics are
-outside this implementation. `NullConditionalRewrite.Ignore` remains the default.
+outside this implementation. `NullConditionalRewrite.Rewrite` is the default.
 Unknown patterns always fail lowering with AM0019; there is no guessed fallback.
 
 Test sources: [generator safety](../tests/AlephMapper.Tests/SemanticSafetyGeneratorTests.cs),

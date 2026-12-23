@@ -152,10 +152,10 @@ C# 14 extension methods support projections, updates, and adaptations. Extension
 
 ## Null handling
 
-**Important:** `NullConditionalRewrite.Ignore` is the default for generated expressions, so it removes `?.`. To preserve null-conditional behavior in projections, opt into rewriting:
+Generated expressions keep null-conditional behavior by default: `NullConditionalRewrite.Rewrite` turns `?.` into an explicit null check, because expression trees do not allow `?.` itself.
 
 ```csharp
-[Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite)]
+[Projectable]
 public static partial class PersonMapper
 {
     public static PersonDto ToDto(Person person) => new()
@@ -165,7 +165,7 @@ public static partial class PersonMapper
 }
 ```
 
-This preserves the null check in the generated expression. The original mapping method continues to follow ordinary C# semantics. See [advanced usage](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md) for the null policies and their limits.
+The generated expression contains `person.Address != null ? person.Address.City : null`. The check repeats the receiver, so a receiver that cannot be repeated safely, such as `people.FirstOrDefault()?.Name`, reports `AM0016` and its companion is not generated. Use `NullConditionalRewrite.Ignore` to remove `?.` instead, for example when the provider handles null navigations itself. Before 0.10.0, `Ignore` was the default. See [advanced usage](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md) for the null policies and their limits.
 
 ## AI agent skill
 

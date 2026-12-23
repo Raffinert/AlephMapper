@@ -16,7 +16,7 @@ partial class NestedExt_AddressMapper
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Null handling strategy: Null-conditional operators are ignored and treated as regular member access.
+    /// Null handling strategy: Null-conditional operators are rewritten as explicit null checks for better compatibility.
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.NestedExt_Address, global::AlephMapper.Tests.NestedExt_AddressDto>> ToDtoExpression() =>

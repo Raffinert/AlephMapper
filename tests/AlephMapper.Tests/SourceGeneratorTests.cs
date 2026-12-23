@@ -159,7 +159,7 @@ public class SourceGeneratorTests
 
             public static partial class Mapper
             {
-                [Projectable]
+                [Projectable(NullConditionalRewrite = NullConditionalRewrite.Ignore)]
                 public static string Map(Person? person) => LegacyHelper.GetName(person);
             }
 

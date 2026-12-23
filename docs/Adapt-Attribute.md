@@ -47,19 +47,19 @@ internal sealed class AdaptAttribute : Attribute
     public Type DestinationType { get; }
     public string Name { get; set; }
     public AdaptGeneration Generate { get; set; } = AdaptGeneration.Map | AdaptGeneration.Expression;
-    public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Ignore;
+    public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Rewrite;
 }
 ```
 
 `SourceType` and `DestinationType` are required `typeof(...)` constructor arguments. Each `[Adapt]` is independent, so a method may be adapted to multiple pairs.
 
-`NullConditionalRewrite` applies while helper methods are inlined for that adaptation. It uses the same policies as `[Projectable]`:
+`NullConditionalRewrite` applies while helper methods are inlined for that adaptation. It uses the same policies as `[Projectable]`, and applies to both the generated mapping method and the expression because they share one body. It does not affect update methods:
 
 | Value | Effect |
 | --- | --- |
 | `None` | Leaves null-conditionals unchanged. |
-| `Ignore` | Treats a null-conditional access as ordinary member access. This is the default. |
-| `Rewrite` | Rewrites it to an explicit null check. |
+| `Ignore` | Treats a null-conditional access as ordinary member access. |
+| `Rewrite` | Rewrites it to an explicit null check. This is the default. |
 
 ## Basic usage
 
