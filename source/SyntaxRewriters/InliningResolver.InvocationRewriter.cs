@@ -256,9 +256,11 @@ internal sealed partial class InliningResolver(
                     var delInvoke = TryGetDelegateInvoke(invokedMethod, 0);
                     if (delInvoke is { Parameters.Length: > 0 } && delInvoke.Parameters.Length == callee.MethodSymbol.Parameters.Length)
                     {
-                        // A target-typed lambda would bind its body using the delegate's parameter types.
-                        if (isConditionalAccess && !delInvoke.Parameters.Select(p => p.Type).SequenceEqual(
-                                methodGroup.Parameters.Select(p => p.Type), SymbolEqualityComparer.Default))
+                        // A target-typed lambda can change overload binding when the signatures differ.
+                        if (isConditionalAccess &&
+                            (!SymbolEqualityComparer.Default.Equals(delInvoke.ReturnType, methodGroup.ReturnType) ||
+                             !delInvoke.Parameters.Select(p => p.Type).SequenceEqual(
+                                 methodGroup.Parameters.Select(p => p.Type), SymbolEqualityComparer.Default)))
                         {
                             return base.VisitInvocationExpression(node);
                         }
@@ -275,7 +277,7 @@ internal sealed partial class InliningResolver(
                         if (!TryExpandBody(callee, null, out var inlinedBody))
                             return base.VisitInvocationExpression(node);
                         // Lambda parameters intentionally keep the callee's parameter names.
-                        var substitutedBody = PreserveReturnConversion(callee, inlinedBody);
+                        var substitutedBody = PreserveReturnConversion(callee, inlinedBody, includeUntyped: isConditionalAccess);
 
                         LambdaExpressionSyntax lambda;
                         if (lambdaParams.Length == 1)

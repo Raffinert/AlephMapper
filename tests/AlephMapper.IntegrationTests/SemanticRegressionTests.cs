@@ -167,6 +167,22 @@ public class SemanticRegressionTests
     }
 
     [Test]
+    public async Task Conditional_method_group_preserves_overload_binding_with_return_covariance()
+    {
+        var project = SemanticRegressionMapper.MapCovariantResultExpression().Compile();
+
+        await Assert.That(project(new SemanticStringReceiver())).IsEqualTo("object");
+    }
+
+    [Test]
+    public async Task Conditional_method_group_preserves_declared_return_type_for_null_literal()
+    {
+        var project = SemanticRegressionMapper.MapMatchingResultExpression().Compile();
+
+        await Assert.That(project(new SemanticStringReceiver())).IsEqualTo("object");
+    }
+
+    [Test]
     public async Task Inlined_switch_arm_keeps_cast_coalesce_and_return_conversions()
     {
         var half = SemanticRegressionMapper.CastSwitchArmExpression().Compile();
@@ -417,6 +433,17 @@ public static partial class SemanticRegressionMapper
 
     private static string? ConvertObject(object? value) => Convert.ToString(value);
 
+    [Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite)]
+    public static string? MapCovariantResult(SemanticStringReceiver? receiver) =>
+        receiver?.UseResult(NullString);
+
+    [Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite)]
+    public static string? MapMatchingResult(SemanticStringReceiver? receiver) =>
+        receiver?.UseResult(NullObject);
+
+    private static string? NullString(int value) => null;
+    private static object? NullObject(int value) => null;
+
     [Projectable]
     public static int[] NormalizeTwice(SemanticNormalizationSource source) =>
         source.Items.Select(Normalize).Select(Normalize).ToArray();
@@ -475,6 +502,9 @@ public sealed class SemanticItem
 public sealed class SemanticStringReceiver
 {
     public string? Use(Func<string?, string?> callback) => callback(null);
+
+    public string UseResult(Func<int, object?> callback) => "object";
+    public string UseResult(Func<int, Uri?> callback) => "uri";
 }
 
 public sealed class SemanticSubordinatesDto
