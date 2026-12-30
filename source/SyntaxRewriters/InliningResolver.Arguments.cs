@@ -21,7 +21,7 @@ internal sealed partial class InliningResolver
         var converted = expectedType ?? info.ConvertedType;
         if (converted is null || SymbolEqualityComparer.Default.Equals(info.Type, converted)) return rewritten;
         return ParenthesizedExpression(CastExpression(ParseTypeName(TypeDisplay.ForSymbol(
-            converted, converted.NullableAnnotation, nullablePolicy)), ParenthesizedExpression(rewritten)));
+            converted, converted.NullableAnnotation, options.NullablePolicy)), ParenthesizedExpression(rewritten)));
     }
 
     private bool TryBindCallArguments(InvocationExpressionSyntax node, IMethodSymbol invokedMethod, MappingAnalysis mapping,
@@ -77,7 +77,7 @@ internal sealed partial class InliningResolver
         if (originalReceiver is not null && CanQuerySemanticModel(originalReceiver))
             return PreserveArgumentConversion(originalReceiver, receiver, type);
         // Extension property receivers can lack original syntax; retain their declared conversion.
-        return ParenthesizedExpression(CastExpression(ParseTypeName(TypeDisplay.ForSymbol(type, type.NullableAnnotation, nullablePolicy)),
+        return ParenthesizedExpression(CastExpression(ParseTypeName(TypeDisplay.ForSymbol(type, type.NullableAnnotation, options.NullablePolicy)),
             ParenthesizedExpression(receiver)));
     }
 }

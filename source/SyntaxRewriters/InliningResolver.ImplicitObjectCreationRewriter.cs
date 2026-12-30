@@ -15,7 +15,7 @@ internal sealed partial class InliningResolver
             var typeName = AlephMapper.Helpers.TypeDisplay.ForSymbol(
                 typeSymbol,
                 NullableAnnotation.NotAnnotated,
-                nullablePolicy);
+                options.NullablePolicy);
             rewritten = rewritten.WithType(ParseTypeName(typeName).WithTriviaFrom(rewritten.Type));
         }
 
@@ -34,7 +34,7 @@ internal sealed partial class InliningResolver
             : AlephMapper.Helpers.TypeDisplay.ForSymbol(
                 typeSymbol,
                 NullableAnnotation.NotAnnotated,
-                nullablePolicy);
+                options.NullablePolicy);
 
         if (type == null)
         {

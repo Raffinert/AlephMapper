@@ -16,9 +16,7 @@ namespace AlephMapper.SyntaxRewriters;
 internal sealed partial class InliningResolver(
     SemanticModel model,
     MappingCatalog catalog,
-    bool forUpdateMethod,
-    NullConditionalRewrite rewriteSupport,
-    NullablePolicy nullablePolicy,
+    InliningOptions options,
     ITypeSymbol? returnTypeToAnnotate = null,
     IReadOnlyDictionary<IParameterSymbol, ExpressionSyntax>? parameterSubstitutions = null,
     InliningContext? context = null)
@@ -26,7 +24,6 @@ internal sealed partial class InliningResolver(
 {
     internal const string InlinedConditionalAnnotation = "AlephMapper.InlinedConditional";
     internal const string InlinedReturnCreationAnnotation = "AlephMapper.InlinedReturnCreation";
-    private const string RepeatableLinqCallAnnotation = "AlephMapper.RepeatableLinqCall";
 
     private readonly Stack<(ISymbol Symbol, ExpressionSyntax Replacement)> _lambdaVariables = new();
     private bool _extensionExpansion;
@@ -211,8 +208,9 @@ internal sealed partial class InliningResolver(
     public override SyntaxNode? VisitInvocationExpression(InvocationExpressionSyntax node)
     {
         var rewritten = RewriteInvocation(node);
-        return rewritten is InvocationExpressionSyntax call && IsRepeatableLinqCall(node, call)
-            ? call.WithAdditionalAnnotations(new SyntaxAnnotation(RepeatableLinqCallAnnotation))
+        return rewritten is InvocationExpressionSyntax call &&
+               NullConditionalAnalyzer.IsRepeatableLinqCall(node, call, model)
+            ? call.WithAdditionalAnnotations(new SyntaxAnnotation(NullConditionalAnalyzer.RepeatableLinqCallAnnotation))
             : rewritten;
     }
 
@@ -316,7 +314,7 @@ internal sealed partial class InliningResolver(
 
         // NullConditionalRewrite.None must leave the original conditional call intact.
         // Inlining it would detach the body from the ?. operator and change null semantics.
-        if (isConditionalAccess && rewriteSupport == NullConditionalRewrite.None)
+        if (isConditionalAccess && options.NullPolicy == NullConditionalRewrite.None)
         {
             return node.WithArgumentList((ArgumentListSyntax)Visit(node.ArgumentList)!);
         }

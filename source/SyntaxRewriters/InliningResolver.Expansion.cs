@@ -26,8 +26,8 @@ internal sealed partial class InliningResolver
         try
         {
             _context.InlinedMethods[method] = mapping;
-            var child = new InliningResolver(mapping.SemanticModel, catalog, forUpdateMethod, rewriteSupport,
-                nullablePolicy, mapping.ReturnType, substitutions, _context)
+            var child = new InliningResolver(mapping.SemanticModel, catalog, options,
+                mapping.ReturnType, substitutions, _context)
             {
                 _extensionExpansion = _extensionExpansion || extensionExpansion
             };
@@ -45,7 +45,7 @@ internal sealed partial class InliningResolver
             SymbolEqualityComparer.Default.Equals(info.ConvertedType, mapping.ReturnType) &&
             !SymbolEqualityComparer.Default.Equals(info.Type, mapping.ReturnType))
             body = CastExpression(ParseTypeName(TypeDisplay.ForSymbol(mapping.ReturnType,
-                mapping.ReturnType.NullableAnnotation, nullablePolicy)), ParenthesizedExpression(body));
+                mapping.ReturnType.NullableAnnotation, options.NullablePolicy)), ParenthesizedExpression(body));
         return body;
     }
 }

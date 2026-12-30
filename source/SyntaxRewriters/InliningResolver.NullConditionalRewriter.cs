@@ -21,9 +21,9 @@ internal partial class InliningResolver
     {
         try
         {
-            if (rewriteSupport == NullConditionalRewrite.None)
+            if (options.NullPolicy == NullConditionalRewrite.None)
             {
-                if (!forUpdateMethod)
+                if (options.Target != GenerationTarget.Update)
                 {
                     _context.UnsupportedNullConditionals.Add(new UnsupportedNullConditionalInfo(node));
                 }
@@ -36,8 +36,8 @@ internal partial class InliningResolver
             }
 
             var targetExpression = (ExpressionSyntax)(Visit(node.Expression) ?? node.Expression);
-            if (rewriteSupport == NullConditionalRewrite.Rewrite &&
-                !CanSafelyRepeat(targetExpression))
+            if (options.NullPolicy == NullConditionalRewrite.Rewrite &&
+                !NullConditionalAnalyzer.CanSafelyRepeat(targetExpression))
             {
                 _context.UnsafeConditionalReceivers.Add(new UnsafeConditionalReceiverInfo(node.Expression));
             }
@@ -47,7 +47,7 @@ internal partial class InliningResolver
             var rewrittenWhenNotNull = (ExpressionSyntax)(Visit(node.WhenNotNull) ?? node.WhenNotNull);
             rewrittenWhenNotNull = CreateMemberAccessFromDotPrefixedExpression(targetExpression, rewrittenWhenNotNull);
 
-            if (rewriteSupport is NullConditionalRewrite.Ignore)
+            if (options.NullPolicy is NullConditionalRewrite.Ignore)
             {
                 // Ignore the conditional access and simply return the accessed expression.
                 // Nullable-flow diagnostics from that access follow the generated file's
@@ -55,7 +55,7 @@ internal partial class InliningResolver
                 return RestoreNullableValueType(node, rewrittenWhenNotNull);
             }
 
-            if (rewriteSupport is NullConditionalRewrite.Rewrite)
+            if (options.NullPolicy is NullConditionalRewrite.Rewrite)
             {
                 if (!CanQuerySemanticModel(node))
                 {
@@ -73,7 +73,7 @@ internal partial class InliningResolver
                     var castTypeName = TypeDisplay.ForSymbol(
                         convertedType,
                         NullableAnnotation.Annotated,
-                        nullablePolicy);
+                        options.NullablePolicy);
 
                     var nullBranch = CastExpression(
                         ParseTypeName(castTypeName),
@@ -113,14 +113,14 @@ internal partial class InliningResolver
             model.GetTypeInfo(node).Type is not INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } type ||
             model.GetTypeInfo(node.WhenNotNull).Type is not { } accessType ||
             !SymbolEqualityComparer.Default.Equals(accessType, type.TypeArguments[0]) ||
-            AcceptsNonNullableValue(node))
+            NullConditionalAnalyzer.AcceptsNonNullableValue(node, model, isRootBody: _context.CallStack.Count == 0))
         {
             return access;
         }
 
         // An adapted source can declare the member with another type, and a cast to the template's type could narrow it.
-        if (_context.AdaptedSource is { } adapted &&
-            !(TryGetSourcePath(node.WhenNotNull, adapted.Parameter) is { } path &&
+        if (options.AdaptedSource is { } adapted &&
+            !(NullConditionalAnalyzer.TryGetSourcePath(node.WhenNotNull, adapted.Parameter, model) is { } path &&
               AdaptationValidator.TryResolveReadablePath(adapted.Type, path, out var member) &&
               SymbolEqualityComparer.Default.Equals(AdaptationValidator.GetMemberType(member!), accessType)))
         {
@@ -129,156 +129,10 @@ internal partial class InliningResolver
 
         var operand = access.WithoutTrivia();
         return CastExpression(
-            ParseTypeName(TypeDisplay.ForSymbol(type, NullableAnnotation.Annotated, nullablePolicy)),
+            ParseTypeName(TypeDisplay.ForSymbol(type, NullableAnnotation.Annotated, options.NullablePolicy)),
             operand is MemberAccessExpressionSyntax or InvocationExpressionSyntax or ElementAccessExpressionSyntax
                 ? operand
                 : ParenthesizedExpression(operand));
-    }
-
-    /// <summary>
-    /// Returns whether the value is used where the compiler converts <c>int</c> to <c>int?</c> itself, or where both
-    /// types give the same result.
-    /// </summary>
-    private bool AcceptsNonNullableValue(ConditionalAccessExpressionSyntax node)
-    {
-        ExpressionSyntax value = node;
-        // In A?.B?.Number, the inner access is the result of the outer one and is used in the same place.
-        while (value.Parent is ParenthesizedExpressionSyntax ||
-               (value.Parent is ConditionalAccessExpressionSyntax outer && outer.WhenNotNull == value))
-        {
-            value = (ExpressionSyntax)value.Parent;
-        }
-
-        switch (value.Parent)
-        {
-            case AssignmentExpressionSyntax assignment when assignment.IsKind(SyntaxKind.SimpleAssignmentExpression):
-                return assignment.Right == value;
-
-            // The body of an inlined helper can end up in any context, so only the body of the mapping itself qualifies.
-            case ArrowExpressionClauseSyntax or ReturnStatementSyntax:
-                return _context.CallStack.Count == 0;
-
-            case BinaryExpressionSyntax binary when binary.Kind() is
-                SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression or
-                SyntaxKind.LessThanExpression or SyntaxKind.LessThanOrEqualExpression or
-                SyntaxKind.GreaterThanExpression or SyntaxKind.GreaterThanOrEqualExpression:
-                var other = model.GetTypeInfo(binary.Left == value ? binary.Right : binary.Left).Type;
-                return other is { IsValueType: true, OriginalDefinition.SpecialType: not SpecialType.System_Nullable_T };
-
-            default:
-                return false;
-        }
-    }
-
-    /// <summary>Returns the member names from the source parameter to the expression, including through <c>?.</c>.</summary>
-    private IReadOnlyList<string>? TryGetSourcePath(ExpressionSyntax expression, IParameterSymbol source)
-    {
-        switch (expression)
-        {
-            case IdentifierNameSyntax identifier:
-                return SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(identifier).Symbol, source) ? [] : null;
-            case ParenthesizedExpressionSyntax parenthesized:
-                return TryGetSourcePath(parenthesized.Expression, source);
-            case ConditionalAccessExpressionSyntax conditional:
-                return TryGetSourcePath(conditional.WhenNotNull, source);
-            case MemberAccessExpressionSyntax access:
-                return Append(TryGetSourcePath(access.Expression, source), access.Name);
-            case MemberBindingExpressionSyntax binding:
-                var owner = binding.Ancestors().OfType<ConditionalAccessExpressionSyntax>()
-                    .First(conditional => conditional.WhenNotNull.Span.Contains(binding.Span));
-                return Append(TryGetSourcePath(owner.Expression, source), binding.Name);
-            default:
-                return null;
-        }
-
-        static IReadOnlyList<string>? Append(IReadOnlyList<string>? path, SimpleNameSyntax name) =>
-            path is null ? null : [.. path, name.Identifier.ValueText];
-    }
-
-    private static bool CanSafelyRepeat(ExpressionSyntax expression)
-    {
-        return expression switch
-        {
-            IdentifierNameSyntax => true,
-            LiteralExpressionSyntax => true,
-            ThisExpressionSyntax => true,
-            BaseExpressionSyntax => true,
-            MemberAccessExpressionSyntax memberAccess => CanSafelyRepeat(memberAccess.Expression),
-            MemberBindingExpressionSyntax => true,
-            InvocationExpressionSyntax invocation => invocation.DescendantNodesAndSelf().All(CanRepeatInQuery),
-            ParenthesizedExpressionSyntax parenthesized => CanSafelyRepeat(parenthesized.Expression),
-            CastExpressionSyntax cast => CanSafelyRepeat(cast.Expression),
-            PostfixUnaryExpressionSyntax postfix
-                when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression) =>
-                    CanSafelyRepeat(postfix.Operand),
-            ConditionalAccessExpressionSyntax conditional =>
-                CanSafelyRepeat(conditional.Expression) &&
-                CanSafelyRepeat(conditional.WhenNotNull),
-            // Nested null-conditional rewriting synthesizes stable ternaries and
-            // null checks. Recognize them rather than rejecting the same stable
-            // receiver merely because the syntax has already been lowered.
-            ConditionalExpressionSyntax conditional =>
-                CanSafelyRepeat(conditional.Condition) &&
-                CanSafelyRepeat(conditional.WhenTrue) &&
-                CanSafelyRepeat(conditional.WhenFalse),
-            BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.EqualsExpression) ||
-                binary.IsKind(SyntaxKind.NotEqualsExpression) ||
-                binary.IsKind(SyntaxKind.CoalesceExpression) ||
-                binary.IsKind(SyntaxKind.LogicalAndExpression) ||
-                binary.IsKind(SyntaxKind.LogicalOrExpression) =>
-                    CanSafelyRepeat(binary.Left) && CanSafelyRepeat(binary.Right),
-            _ => false
-        };
-    }
-
-    // Inside a LINQ query, reject only the nodes that can run arbitrary code.
-    private static bool CanRepeatInQuery(SyntaxNode node) => node switch
-    {
-        InvocationExpressionSyntax => node.HasAnnotations(RepeatableLinqCallAnnotation),
-        BaseObjectCreationExpressionSyntax or ElementAccessExpressionSyntax or AssignmentExpressionSyntax => false,
-        _ => !node.IsKind(SyntaxKind.PreIncrementExpression) && !node.IsKind(SyntaxKind.PreDecrementExpression) &&
-             !node.IsKind(SyntaxKind.PostIncrementExpression) && !node.IsKind(SyntaxKind.PostDecrementExpression)
-    };
-
-    /// <summary>
-    /// Returns whether the call is a LINQ operator that gives the same result when it is repeated. The rewritten tree
-    /// has no symbols, so the answer is stored in an annotation while the original call is still available.
-    /// </summary>
-    private bool IsRepeatableLinqCall(InvocationExpressionSyntax original, InvocationExpressionSyntax rewritten)
-    {
-        if (!CanQuerySemanticModel(original) ||
-            model.GetSymbolInfo(original).Symbol is not IMethodSymbol { Name: not "Shuffle" } method ||
-            method.ContainingType is not { Name: "Enumerable" or "Queryable" } type ||
-            type.ContainingNamespace.ToDisplayString() != "System.Linq")
-        {
-            return false;
-        }
-
-        // A method group or a delegate variable hides the code it runs, so only lambdas can be checked.
-        var arguments = original.ArgumentList.Arguments;
-        for (var i = 0; i < arguments.Count; i++)
-        {
-            var isFunction = model.GetTypeInfo(arguments[i].Expression).ConvertedType is { } argumentType &&
-                (argumentType.TypeKind == TypeKind.Delegate ||
-                 argumentType is INamedTypeSymbol { Name: "Expression", IsGenericType: true });
-            if (!isFunction)
-            {
-                continue;
-            }
-
-            var value = rewritten.ArgumentList.Arguments[i].Expression;
-            while (value is ParenthesizedExpressionSyntax parenthesized)
-            {
-                value = parenthesized.Expression;
-            }
-
-            if (value is not LambdaExpressionSyntax)
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /// <summary>
@@ -326,7 +180,7 @@ internal partial class InliningResolver
 
     public override SyntaxNode? VisitMemberBindingExpression(MemberBindingExpressionSyntax node)
     {
-        if (rewriteSupport == NullConditionalRewrite.None || _conditionalAccessExpressionsStack.Count == 0)
+        if (options.NullPolicy == NullConditionalRewrite.None || _conditionalAccessExpressionsStack.Count == 0)
         {
             return base.VisitMemberBindingExpression(node);
         }
@@ -340,7 +194,7 @@ internal partial class InliningResolver
 
     public override SyntaxNode? VisitElementBindingExpression(ElementBindingExpressionSyntax node)
     {
-        if (rewriteSupport == NullConditionalRewrite.None || _conditionalAccessExpressionsStack.Count == 0)
+        if (options.NullPolicy == NullConditionalRewrite.None || _conditionalAccessExpressionsStack.Count == 0)
         {
             return base.VisitElementBindingExpression(node);
         }

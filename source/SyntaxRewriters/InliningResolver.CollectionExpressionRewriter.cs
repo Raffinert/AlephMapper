@@ -275,7 +275,7 @@ internal sealed partial class InliningResolver
             CreateArgumentList(arguments));
 
     private string ElementTypeName(ITypeSymbol elementType) =>
-        TypeDisplay.ForSymbol(elementType, elementType.NullableAnnotation, nullablePolicy);
+        TypeDisplay.ForSymbol(elementType, elementType.NullableAnnotation, options.NullablePolicy);
 
     private TypeSyntax ElementTypeSyntax(ITypeSymbol elementType) => ParseTypeName(ElementTypeName(elementType));
 
@@ -283,7 +283,7 @@ internal sealed partial class InliningResolver
         ParseTypeName($"global::System.Collections.Generic.List<{ElementTypeName(elementType)}>").WithLeadingTrivia(Space);
 
     private TypeSyntax TargetTypeSyntax(ITypeSymbol targetType) =>
-        ParseTypeName(TypeDisplay.ForSymbol(targetType, NullableAnnotation.NotAnnotated, nullablePolicy)).WithLeadingTrivia(Space);
+        ParseTypeName(TypeDisplay.ForSymbol(targetType, NullableAnnotation.NotAnnotated, options.NullablePolicy)).WithLeadingTrivia(Space);
 }
 
 #nullable restore

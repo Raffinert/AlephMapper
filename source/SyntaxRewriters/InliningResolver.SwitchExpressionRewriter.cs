@@ -14,7 +14,7 @@ internal sealed partial class InliningResolver
 {
     public override SyntaxNode? VisitSwitchExpression(SwitchExpressionSyntax node)
     {
-        if (forUpdateMethod)
+        if (options.Target == GenerationTarget.Update)
         {
             var original = (SwitchExpressionSyntax?)base.VisitSwitchExpression(node);
             return original?.WithSwitchKeyword(node.SwitchKeyword.WithLeadingTrivia(Space));
@@ -92,14 +92,14 @@ internal sealed partial class InliningResolver
             if (info.ConvertedType is { } converted &&
                 !SymbolEqualityComparer.Default.Equals(info.Type, converted))
                 expression = CastExpression(ParseTypeName(AlephMapper.Helpers.TypeDisplay.ForSymbol(
-                    converted, converted.NullableAnnotation, nullablePolicy)), ParenthesizedExpression(expression));
+                    converted, converted.NullableAnnotation, options.NullablePolicy)), ParenthesizedExpression(expression));
         }
         return expression;
     }
 
     public override SyntaxNode? VisitIsPatternExpression(IsPatternExpressionSyntax node)
     {
-        if (forUpdateMethod) return base.VisitIsPatternExpression(node);
+        if (options.Target == GenerationTarget.Update) return base.VisitIsPatternExpression(node);
         var lowered = LowerPattern(node.Pattern, ParenthesizeCompositeExpression(VisitClean(node.Expression)));
         // Captures used outside the pattern need a wider lexical binding scope.
         if (lowered is null || lowered.Bindings.Count != 0)
@@ -112,7 +112,7 @@ internal sealed partial class InliningResolver
 
     public override SyntaxNode? VisitThrowExpression(ThrowExpressionSyntax node)
     {
-        if (!forUpdateMethod) _context.UnsupportedSwitchPatterns.Add(new UnsupportedSwitchPatternInfo(node));
+        if (options.Target != GenerationTarget.Update) _context.UnsupportedSwitchPatterns.Add(new UnsupportedSwitchPatternInfo(node));
         return base.VisitThrowExpression(node);
     }
 
@@ -195,7 +195,7 @@ internal sealed partial class InliningResolver
 
     private ExpressionSyntax NonNull(ExpressionSyntax input) =>
         PadBinaryOperator(BinaryExpression(SyntaxKind.NotEqualsExpression,
-            ParenthesizedExpression(CastExpression(ParseTypeName(nullablePolicy.AnnotationsEnabled ? "object?" : "object"), input)),
+            ParenthesizedExpression(CastExpression(ParseTypeName(options.NullablePolicy.AnnotationsEnabled ? "object?" : "object"), input)),
             LiteralExpression(SyntaxKind.NullLiteralExpression)));
 
     private ExpressionSyntax? ConvertRecursive(RecursivePatternSyntax pattern, ExpressionSyntax input,
@@ -368,7 +368,7 @@ internal sealed partial class InliningResolver
             // A C# null pattern doesn't invoke an overloaded == operator.
             // Compare boxed values using reference equality semantics.
             compared = ParenthesizedExpression(
-                CastExpression(ParseTypeName(nullablePolicy.AnnotationsEnabled ? "object?" : "object"), governing));
+                CastExpression(ParseTypeName(options.NullablePolicy.AnnotationsEnabled ? "object?" : "object"), governing));
         }
 
         return PadBinaryOperator(BinaryExpression(
@@ -385,7 +385,7 @@ internal sealed partial class InliningResolver
             !SymbolEqualityComparer.Default.Equals(leftOperation.InputType, leftOperation.NarrowedType))
             rightInput = ParenthesizedExpression(CastExpression(
                 ParseTypeName(AlephMapper.Helpers.TypeDisplay.ForSymbol(leftOperation.NarrowedType,
-                    leftOperation.NarrowedType.NullableAnnotation, nullablePolicy)), governing));
+                    leftOperation.NarrowedType.NullableAnnotation, options.NullablePolicy)), governing));
         var right = ConvertPattern(binary.Right, rightInput, bindings);
         if (left is null || right is null)
             return null;
