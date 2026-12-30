@@ -11,7 +11,7 @@ namespace AlephMapper.Tests;
 partial class EdgeCaseMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="Map(global::AlephMapper.Tests.EdgeCaseValueTypeSource)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EdgeCaseMapper.Map(AlephMapper.Tests.EdgeCaseValueTypeSource)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -33,7 +33,7 @@ partial class EdgeCaseMapper
         };
 
     /// <summary>
-    /// This is an auto-generated update method for <see cref="Map(global::AlephMapper.Tests.EdgeCaseValueTypeSource)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.EdgeCaseMapper.Map(AlephMapper.Tests.EdgeCaseValueTypeSource)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>

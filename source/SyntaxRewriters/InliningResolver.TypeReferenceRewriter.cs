@@ -19,7 +19,7 @@ internal sealed partial class InliningResolver
     public override SyntaxNode? VisitTypeOfExpression(TypeOfExpressionSyntax node)
     {
         var rewritten = (TypeOfExpressionSyntax?)base.VisitTypeOfExpression(node);
-        return rewritten?.WithType(GetFullyQualifiedTypeSyntax(node.Type, rewritten.Type));
+        return rewritten?.WithType(GetFullyQualifiedTypeSyntax(node.Type, rewritten.Type, allowNullable: false));
     }
 
     public override SyntaxNode? VisitDefaultExpression(DefaultExpressionSyntax node)
@@ -31,7 +31,7 @@ internal sealed partial class InliningResolver
     public override SyntaxNode? VisitDeclarationPattern(DeclarationPatternSyntax node)
     {
         var rewritten = (DeclarationPatternSyntax?)base.VisitDeclarationPattern(node);
-        return rewritten?.WithType(GetFullyQualifiedTypeSyntax(node.Type, rewritten.Type));
+        return rewritten?.WithType(GetFullyQualifiedTypeSyntax(node.Type, rewritten.Type, allowNullable: false));
     }
 
     public override SyntaxNode? VisitRecursivePattern(RecursivePatternSyntax node)
@@ -40,7 +40,7 @@ internal sealed partial class InliningResolver
         return rewritten?.WithType(
             rewritten.Type == null
                 ? null
-                : GetFullyQualifiedTypeSyntax(node.Type!, rewritten.Type));
+                : GetFullyQualifiedTypeSyntax(node.Type!, rewritten.Type, allowNullable: false));
     }
 
     public override SyntaxNode? VisitArrayCreationExpression(ArrayCreationExpressionSyntax node)
@@ -66,7 +66,7 @@ internal sealed partial class InliningResolver
         }
 
         var typeArguments = node.TypeArgumentList.Arguments
-            .Zip(rewritten.TypeArgumentList.Arguments, GetFullyQualifiedTypeSyntax)
+            .Zip(rewritten.TypeArgumentList.Arguments, (original, argument) => GetFullyQualifiedTypeSyntax(original, argument))
             .ToList();
         rewritten = rewritten.WithTypeArgumentList(rewritten.TypeArgumentList.WithArguments(
             Microsoft.CodeAnalysis.CSharp.SyntaxFactory.SeparatedList(typeArguments)));
@@ -78,14 +78,14 @@ internal sealed partial class InliningResolver
             !(node.Parent is QualifiedNameSyntax qualifiedName && qualifiedName.Right == node))
         {
             return Microsoft.CodeAnalysis.CSharp.SyntaxFactory.ParseName(
-                type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)).WithTriviaFrom(node);
+                QualifiedName(type)).WithTriviaFrom(node);
         }
         if (TryQualifyStaticName(node, rewritten, symbol, out var staticReference))
             return staticReference;
         return rewritten;
     }
 
-    private TypeSyntax GetFullyQualifiedTypeSyntax(TypeSyntax originalType, TypeSyntax rewrittenType)
+    private TypeSyntax GetFullyQualifiedTypeSyntax(TypeSyntax originalType, TypeSyntax rewrittenType, bool allowNullable = true)
     {
         if (!CanQuerySemanticModel(originalType))
         {
@@ -98,7 +98,7 @@ internal sealed partial class InliningResolver
             return rewrittenType;
         }
 
-        var typeName = TypeDisplay.ForSymbol(type, type.NullableAnnotation, options.NullablePolicy);
+        var typeName = allowNullable ? TypeName(type) : TypeName(type, NullableAnnotation.NotAnnotated);
         return Microsoft.CodeAnalysis.CSharp.SyntaxFactory.ParseTypeName(typeName)
             .WithTriviaFrom(rewrittenType);
     }

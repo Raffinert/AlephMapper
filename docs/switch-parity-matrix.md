@@ -34,6 +34,7 @@ Test sources: [generator safety](../tests/AlephMapper.Tests/SemanticSafetyGenera
 | Custom Deconstruct, tuples, metadata-only records | Deferred, AM0019 | Custom deconstruct negative regression; component relationship must be verified from source parameter syntax |
 | Nested switches, guards and implicit branch conversions | Supported | `NestedSwitch`, `IsGuard`, `Result` differential mappers and existing cast/coalescing/guard regressions |
 | Capture-free `is` | Supported through shared converter | `IsGuard` differential mapper |
+| `x is Status.Active` with an enum value or another constant | Supported on scalar/nullable scalar inputs, generated as `==` | `Is_constant_is_generated_as_a_comparison`, `Is_constant_matches_original`, `Is_constant_executes_in_SQLite` |
 | `is` captures needing outer scope | Deferred, AM0019 | `Unrepresentable_expression_shapes_report_AM0019` |
 | Missing final unguarded `_`, including final var | Unsupported by design, AM0019 | Existing non-exhaustive test and `Unrepresentable_expression_shapes_report_AM0019` |
 | NaN constant, including not NaN | Unsupported by design, AM0019 | Existing NaN negative test |

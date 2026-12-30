@@ -27,7 +27,7 @@ internal static class ProjectableMemberEmitter
         var inlinedBody = inliner.Visit(mapping.BodyExpression)!
             .WithoutLeadingTrivia()
             .WithoutTrailingTrivia();
-        context.AddUsings(inliner.UsingDirectives.Concat(mapping.UsingDirectives));
+        context.AddInlinedCode(mapping, inliner);
 
         var problem = CompanionDiagnostics.FindHelperProblem(inliner, mapping, DiagnosticDescriptors.ProjectableCircularReferences) ??
                       CompanionDiagnostics.FindLoweringProblem(inliner, mapping) ??
@@ -45,7 +45,8 @@ internal static class ProjectableMemberEmitter
             var descriptor = mapping.ReceiverSymbol is not null
                 ? DiagnosticDescriptors.UnsupportedExtensionMember : DiagnosticDescriptors.GeneratedMemberConflict;
             context.ReportDiagnostic(Diagnostic.Create(descriptor, mapping.MemberSymbol.Locations.FirstOrDefault(),
-                mapping.Name, "the generated factory signature conflicts with another member: " + conflict));
+                mapping.Name, "the generated factory signature conflicts with another member: " + conflict +
+                              "; set Name in [Projectable], for example \"{Name}{Source}Expression\", to give it another name"));
             return;
         }
         var nullStrategyDescription = mapping.NullStrategy switch
@@ -66,14 +67,14 @@ internal static class ProjectableMemberEmitter
         context.AppendMember(members =>
         {
             members.AppendLine("    /// <summary>");
-            members.AppendLine($"    /// This is an auto-generated expression companion for <see cref=\"{mapping.Name}({details.MethodParameterList})\"/>.");
+            members.AppendLine($"    /// This is an auto-generated expression companion for <see cref=\"{details.DocumentationReference}\"/>.");
             members.AppendLine("    /// </summary>");
             members.AppendLine("    /// <remarks>");
             members.AppendLine("    /// <para>");
             members.AppendLine($"    /// Null handling strategy: {nullStrategyDescription}");
             members.AppendLine("    /// </para>");
             members.AppendLine("    /// </remarks>");
-            var declaration = "    public static global::System.Linq.Expressions.Expression<global::System.Func<" + funcTypeArguments + ">> " +
+            var declaration = $"    {details.AccessModifier} static global::System.Linq.Expressions.Expression<global::System.Func<" + funcTypeArguments + ">> " +
                               expressionMethodName + details.MethodTypeParameterList + expressionMethodParameters;
             if (details.MethodConstraintClauses.Count == 0)
             {

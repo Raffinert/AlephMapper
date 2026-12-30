@@ -73,6 +73,10 @@ internal static class PositionalArguments
         SeparatedSyntaxList<ArgumentSyntax> original,
         IReadOnlyList<ArgumentSyntax> arguments)
     {
+        if (original.Count == 0)
+            return SeparatedList(arguments, Enumerable.Repeat(
+                Token(SyntaxKind.CommaToken).WithTrailingTrivia(Space), Math.Max(0, arguments.Count - 1)));
+
         var last = original.Count - 1;
         var separators = original.GetSeparators().ToList();
         while (separators.Count < arguments.Count - 1)
@@ -90,21 +94,21 @@ internal static class PositionalArguments
     {
         if (parameter.IsParams || !argument.RefKindKeyword.IsKind(SyntaxKind.None))
             return argument;
-        var type = ParseTypeName(TypeDisplay.ForSymbol(parameter.Type, parameter.Type.NullableAnnotation, nullablePolicy));
+        var type = ParameterType(parameter, nullablePolicy);
         return argument
             .WithExpression(CastExpression(type, ParenthesizedExpression(argument.Expression.WithoutTrivia())).WithTriviaFrom(argument.Expression))
             .WithAdditionalAnnotations(new SyntaxAnnotation(PinnedTypeAnnotation));
     }
 
     /// <summary>
-    /// Rebinds arguments that were written with names to a constructor of another type. The constructor may
-    /// declare the same parameters in a different order. The adapted argument types are not known here, so
+    /// Rebinds arguments that were written with names or omitted to a constructor of another type. The constructor may
+    /// declare the same parameters in a different order, or have other optional parameters. The adapted argument types are not known here, so
     /// overloads cannot be resolved: unless exactly one constructor can take the call, the names are restored
     /// and the compiler selects the overload, or reports an error, instead of values being swapped silently.
     /// </summary>
     public static ArgumentListSyntax Rebind(ArgumentListSyntax list, ITypeSymbol targetType, NullablePolicy nullablePolicy)
     {
-        if (!list.Arguments.Any(argument => argument.HasAnnotations(NameAnnotation)))
+        if (!list.Arguments.Any(argument => argument.HasAnnotations(NameAnnotation) || argument.HasAnnotations(DefaultAnnotation)))
             return list;
 
         var named = list.Arguments
@@ -151,6 +155,13 @@ internal static class PositionalArguments
             ? Identifier(name)
             : VerbatimIdentifier(default, name, name, default);
 
+    private static TypeSyntax ParameterType(IParameterSymbol parameter, NullablePolicy nullablePolicy)
+    {
+        // For T?, where T is an unconstrained type parameter, int is annotated but still means int.
+        var annotation = parameter.Type.IsValueType ? NullableAnnotation.NotAnnotated : parameter.Type.NullableAnnotation;
+        return ParseTypeName(TypeDisplay.ForSymbol(parameter.Type, annotation, nullablePolicy));
+    }
+
     private static int IndexOf(ImmutableArray<IParameterSymbol> parameters, string name)
     {
         for (var index = 0; index < parameters.Length; index++)
@@ -169,7 +180,7 @@ internal static class PositionalArguments
                 type.ContainingNamespace.ToDisplayString() == "System.Runtime.CompilerServices"))
             return false;
 
-        var typeName = ParseTypeName(TypeDisplay.ForSymbol(parameter.Type, parameter.Type.NullableAnnotation, nullablePolicy));
+        var typeName = ParameterType(parameter, nullablePolicy);
         ExpressionSyntax? literal = parameter.ExplicitDefaultValue switch
         {
             null => DefaultExpression(typeName),

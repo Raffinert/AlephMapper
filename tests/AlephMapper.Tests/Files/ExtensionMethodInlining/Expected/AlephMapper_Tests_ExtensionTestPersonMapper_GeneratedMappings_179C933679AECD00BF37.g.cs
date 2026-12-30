@@ -12,7 +12,7 @@ namespace AlephMapper.Tests;
 partial class ExtensionTestPersonMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="ToDto(global::AlephMapper.Tests.ExtensionTestPerson)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.ExtensionTestPersonMapper.ToDto(AlephMapper.Tests.ExtensionTestPerson)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

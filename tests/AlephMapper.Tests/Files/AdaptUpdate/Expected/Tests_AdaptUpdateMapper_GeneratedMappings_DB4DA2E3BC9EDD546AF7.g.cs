@@ -12,7 +12,7 @@ namespace Tests;
 partial class AdaptUpdateMapper
 {
     /// <summary>
-    /// This is an auto-generated adapted mapping method for <see cref="MapPerson(global::Tests.PersonUpdateDto, string)"/>.
+    /// This is an auto-generated adapted mapping method for <see cref="M:Tests.AdaptUpdateMapper.MapPerson(Tests.PersonUpdateDto,System.String)"/>.
     /// </summary>
     public static global::Tests.Employee MapEmployee(global::Tests.EmployeeUpdateDto source, string prefix) =>
         new global::Tests.Employee
@@ -22,7 +22,7 @@ partial class AdaptUpdateMapper
         };
 
     /// <summary>
-    /// This is an auto-generated adapted update method for <see cref="MapPerson(global::Tests.PersonUpdateDto, string)"/>.
+    /// This is an auto-generated adapted update method for <see cref="M:Tests.AdaptUpdateMapper.MapPerson(Tests.PersonUpdateDto,System.String)"/>.
     /// </summary>
     public static global::Tests.Employee MapEmployee(global::Tests.EmployeeUpdateDto source, string prefix, global::Tests.Employee dest)
     {

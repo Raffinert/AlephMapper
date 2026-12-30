@@ -22,13 +22,19 @@ internal static class UpdatableMemberEmitter
         var inliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod,
             new InliningOptions(GenerationTarget.Update, NullConditionalRewrite.None, mapping.ReturnType, details.NullablePolicy));
         var inlinedBody = inliner.Visit(mapping.BodyExpression)!.WithoutTrivia();
-        context.AddUsings(inliner.UsingDirectives.Concat(mapping.UsingDirectives));
+        context.AddInlinedCode(mapping, inliner);
         if (inliner.CircularReferences.Any())
         {
             context.ReportDiagnostic(Diagnostic.Create(
                 DiagnosticDescriptors.UpdatableCircularReferences,
                 mapping.MethodSymbol.Locations.FirstOrDefault(),
                 mapping.MethodSymbol.Name));
+            return;
+        }
+
+        if (CompanionDiagnostics.FindInaccessibleMember(inliner, mapping) is { } inaccessible)
+        {
+            context.ReportDiagnostic(inaccessible);
             return;
         }
 
@@ -78,7 +84,7 @@ internal static class UpdatableMemberEmitter
         context.AppendMember(members =>
         {
             members.AppendLine("    /// <summary>");
-            members.AppendLine($"    /// This is an auto-generated update method for <see cref=\"{mapping.Name}({details.MethodParameterList})\"/>.");
+            members.AppendLine($"    /// This is an auto-generated update method for <see cref=\"{details.DocumentationReference}\"/>.");
             members.AppendLine("    /// </summary>");
             members.AppendLine($"    /// <param name=\"{details.SourceName}\">The source object to map values from. If null, no updates are performed.</param>");
             foreach (var parameter in mapping.Parameters.Skip(1))
@@ -87,7 +93,7 @@ internal static class UpdatableMemberEmitter
             }
             members.AppendLine("    /// <param name=\"dest\">The destination object to update. If null, the new instance is created.</param>");
             members.AppendLine("    /// <returns>The updated destination object for method chaining, or the new destination instance if either parameter is null.</returns>");
-            members.AppendLine("    public static " + details.DestinationTypeName + " " + mapping.Name + details.MethodTypeParameterList + "(" + details.MethodParameterListWithNames + ", " + details.DestinationTypeName + " dest)");
+            members.AppendLine("    " + details.AccessModifier + " static " + details.DestinationTypeName + " " + mapping.Name + details.MethodTypeParameterList + "(" + details.MethodParameterListWithNames + ", " + details.DestinationTypeName + " dest)");
             foreach (var constraintClause in details.MethodConstraintClauses)
             {
                 members.AppendLine("        " + constraintClause);

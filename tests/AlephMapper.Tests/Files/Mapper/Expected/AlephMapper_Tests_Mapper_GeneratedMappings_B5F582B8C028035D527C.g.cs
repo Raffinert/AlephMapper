@@ -11,7 +11,7 @@ namespace AlephMapper.Tests;
 partial class Mapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="BornInKyivAndOlder35(global::AlephMapper.Tests.SourceDto)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.Mapper.BornInKyivAndOlder35(AlephMapper.Tests.SourceDto)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -22,7 +22,7 @@ partial class Mapper
         source => source.BirthInfo.Address == "Kyiv" && source.BirthInfo.Age > 35 && source.BirthInfo.Age < 65;
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="BornInKyiv(global::AlephMapper.Tests.BirthInfo)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.Mapper.BornInKyiv(AlephMapper.Tests.BirthInfo)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -33,7 +33,7 @@ partial class Mapper
         source => source.Address == "Kyiv";
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="Younger65(global::AlephMapper.Tests.BirthInfo)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.Mapper.Younger65(AlephMapper.Tests.BirthInfo)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -44,7 +44,7 @@ partial class Mapper
         source => source.Age < 65;
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="LivesIn(global::AlephMapper.Tests.BirthInfo)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.Mapper.LivesIn(AlephMapper.Tests.BirthInfo)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -55,7 +55,7 @@ partial class Mapper
         source => source.Address == "Kyiv";
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="MapToDestDto(global::AlephMapper.Tests.SourceDto)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.Mapper.MapToDestDto(AlephMapper.Tests.SourceDto)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -77,7 +77,7 @@ partial class Mapper
         };
 
     /// <summary>
-    /// This is an auto-generated update method for <see cref="MapToDestDto(global::AlephMapper.Tests.SourceDto)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.Mapper.MapToDestDto(AlephMapper.Tests.SourceDto)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>
@@ -104,7 +104,7 @@ partial class Mapper
     }
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="MapToDestDto1(global::AlephMapper.Tests.SourceDto)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.Mapper.MapToDestDto1(AlephMapper.Tests.SourceDto)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -126,7 +126,7 @@ partial class Mapper
         };
 
     /// <summary>
-    /// This is an auto-generated update method for <see cref="MapToDestDto1(global::AlephMapper.Tests.SourceDto)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.Mapper.MapToDestDto1(AlephMapper.Tests.SourceDto)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>
@@ -153,7 +153,7 @@ partial class Mapper
     }
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="MapToBirthInfoDto(global::AlephMapper.Tests.BirthInfo)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.Mapper.MapToBirthInfoDto(AlephMapper.Tests.BirthInfo)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

@@ -11,7 +11,7 @@ namespace AlephMapper.Tests;
 partial class IgnoreMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetAddress(global::AlephMapper.Tests.SourceDto)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.IgnoreMapper.GetAddress(AlephMapper.Tests.SourceDto)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -22,7 +22,7 @@ partial class IgnoreMapper
         source => source.BirthInfo.Address ?? "Unknown";
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="HasAddress(global::AlephMapper.Tests.SourceDto)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.IgnoreMapper.HasAddress(AlephMapper.Tests.SourceDto)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

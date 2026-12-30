@@ -43,7 +43,7 @@ internal static class MappingAnalysisFactory
             HasAttribute(classSymbol, methodSymbol, typeof(ProjectableAttribute).FullName),
             HasAttribute(classSymbol, methodSymbol, typeof(UpdatableAttribute).FullName),
             GetNullStrategy(methodSymbol) ?? GetNullStrategy(classSymbol) ?? NullConditionalRewrite.Auto,
-            GetProjectionName(methodSymbol, classSymbol),
+            GetProjectionName(methodSymbol, classSymbol, methodSymbol.Parameters[0].Type, methodSymbol.ReturnType),
             GetCollectionPropertiesPolicy(methodSymbol) ?? GetCollectionPropertiesPolicy(classSymbol) ?? CollectionPropertiesPolicy.Skip,
             ExtractUsingDirectives(methodDeclaration),
             GetAdaptations(methodSymbol));
@@ -63,6 +63,17 @@ internal static class MappingAnalysisFactory
         SymbolHelpers.HasAttribute(symbol, typeof(UpdatableAttribute).FullName) ||
         SymbolHelpers.HasAttribute(symbol, typeof(AdaptAttribute).FullName);
 
+    /// <summary>Explains why <see cref="Create"/> ignores a static method that has a mapping attribute.</summary>
+    internal static string? UnsupportedMethodReason(IMethodSymbol method, CancellationToken cancellationToken)
+    {
+        if (method.Parameters.Length == 0) return MapperDeclarationValidator.RequiredSourceParameter;
+        var declarations = (method.PartialImplementationPart ?? method).DeclaringSyntaxReferences;
+        return declarations.Any(reference => reference.GetSyntax(cancellationToken) is MethodDeclarationSyntax declaration &&
+                                             ExtractBodyExpression(declaration) is not null)
+            ? null
+            : MapperDeclarationValidator.RequiredSingleExpression;
+    }
+
     internal static string? ExtensionUnsupportedReason(ISymbol member, bool requirePartial = true)
     {
         var type = member.ContainingType;
@@ -72,6 +83,7 @@ internal static class MappingAnalysisFactory
             return "generic extension blocks and methods are not supported yet";
         if (receiver.RefKind != RefKind.None || receiver.Type.IsRefLikeType)
             return "ref/in/out or ref-like receivers cannot be projected";
+        if (member is IMethodSymbol { IsAsync: true }) return "async methods are unsupported";
         if (requirePartial && !MapperDeclarationValidator.IsEligible(type.ContainingType))
             return MapperDeclarationValidator.RequiredDeclaration;
         if (member is IMethodSymbol method && (method.ReturnsVoid || method.ReturnsByRef || method.ReturnsByRefReadonly ||
@@ -104,7 +116,7 @@ internal static class MappingAnalysisFactory
             SymbolHelpers.HasAttribute(member, typeof(ProjectableAttribute).FullName) || SymbolHelpers.HasAttribute(outer, typeof(ProjectableAttribute).FullName),
             member is IMethodSymbol && SymbolHelpers.HasAttribute(member, typeof(UpdatableAttribute).FullName),
             GetNullStrategy(member) ?? GetNullStrategy(outer) ?? NullConditionalRewrite.Auto,
-            GetProjectionName(member, outer),
+            GetProjectionName(member, outer, receiver.Type, method.ReturnType),
             member is IMethodSymbol ? GetCollectionPropertiesPolicy(member) ?? CollectionPropertiesPolicy.Skip : CollectionPropertiesPolicy.Skip,
             ExtractUsingDirectives(syntax), member is IMethodSymbol ? GetAdaptations(method) : [], member, receiver);
     }
@@ -159,7 +171,7 @@ internal static class MappingAnalysisFactory
         return adaptations;
     }
 
-    private static string GetProjectionName(ISymbol member, INamedTypeSymbol mapper)
+    private static string GetProjectionName(ISymbol member, INamedTypeSymbol mapper, ITypeSymbol source, ITypeSymbol destination)
     {
         var name = GetProjectableArgument(member, nameof(ProjectableAttribute.Name)) as string;
         if (string.IsNullOrWhiteSpace(name))
@@ -171,7 +183,7 @@ internal static class MappingAnalysisFactory
             }
         }
 
-        return GeneratedName.Resolve(name!, member.Name);
+        return GeneratedName.Resolve(name!, member.Name, source, destination);
     }
 
     private static object? GetProjectableArgument(ISymbol symbol, string argumentName) =>
@@ -192,15 +204,20 @@ internal static class MappingAnalysisFactory
         return value is int intValue ? (CollectionPropertiesPolicy)intValue : null;
     }
 
-    /// <summary>Returns the expression of an <c>=> expression</c> or <c>{ return expression; }</c> body.</summary>
+    /// <summary>
+    /// Returns the expression of an <c>=> expression</c> or <c>{ return expression; }</c> body. An async body is
+    /// ignored, because <c>await</c> is allowed neither in an expression tree nor in the generated methods.
+    /// </summary>
     internal static ExpressionSyntax? ExtractBodyExpression(MethodDeclarationSyntax methodDeclaration)
     {
+        if (methodDeclaration.Modifiers.Any(SyntaxKind.AsyncKeyword))
+            return null;
+
         if (methodDeclaration.ExpressionBody is { } expressionBody)
             return expressionBody.Expression;
 
         return methodDeclaration.Body is { Statements.Count: 1 } block &&
-               block.Statements[0] is ReturnStatementSyntax { Expression: { } expression and not RefExpressionSyntax } &&
-               !methodDeclaration.Modifiers.Any(SyntaxKind.AsyncKeyword)
+               block.Statements[0] is ReturnStatementSyntax { Expression: { } expression and not RefExpressionSyntax }
             ? expression
             : null;
     }

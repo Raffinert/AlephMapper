@@ -24,7 +24,7 @@ internal sealed partial class InliningResolver
         if (rewritten is null || member is not { IsStatic: true, ContainingType: { } containingType })
             return rewritten;
 
-        var typeName = TypeDisplay.ForSymbol(containingType, containingType.NullableAnnotation, options.NullablePolicy);
+        var typeName = TypeName(containingType);
         return QualifyMember(rewritten.Name, ParseTypeName(typeName).WithTriviaFrom(rewritten.Expression))
             .WithTriviaFrom(rewritten);
     }
@@ -38,12 +38,12 @@ internal sealed partial class InliningResolver
             original.Parent is MemberAccessExpressionSyntax access && access.Name == original)
             return false;
         if (TryRewriteExpandedDependency(original, symbol, out result)) return true;
-        result = QualifyMember(rewritten, ParseName(owner.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)))
+        result = QualifyMember(rewritten, ParseName(QualifiedName(owner)))
             .WithTriviaFrom(original);
         return true;
     }
 
-    private static bool TryQualifyStaticName(SimpleNameSyntax original, SimpleNameSyntax rewritten,
+    private bool TryQualifyStaticName(SimpleNameSyntax original, SimpleNameSyntax rewritten,
         ISymbol? symbol, out ExpressionSyntax result)
     {
         result = rewritten;
@@ -54,7 +54,7 @@ internal sealed partial class InliningResolver
             return false;
 
         result = QualifyMember(rewritten,
-                ParseName(owner.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)))
+                ParseName(QualifiedName(owner)))
             .WithTriviaFrom(original);
         return true;
     }
@@ -62,17 +62,62 @@ internal sealed partial class InliningResolver
     private bool TryRewriteExpandedDependency(SyntaxNode original, ISymbol? symbol, out ExpressionSyntax result)
     {
         result = null!;
-        if (!_extensionExpansion || symbol is null) return false;
-        if (_context.OutputType is not null && model.Compilation.IsSymbolAccessibleWithin(symbol, _context.OutputType))
-            return false;
+        if (symbol is null || IsAccessibleFromOutput(symbol)) return false;
         if (symbol is IFieldSymbol { IsConst: true } field && field.Type.TypeKind != TypeKind.Enum)
         {
             result = ExtensionConstant(field).WithTriviaFrom(original);
             return true;
         }
-        if (_context.OutputType is not null && !model.Compilation.IsSymbolAccessibleWithin(symbol, _context.OutputType))
-            _context.UnsupportedExtensions.Add((symbol, "an expanded body references an inaccessible member"));
+        ReportInaccessible(symbol);
         return false;
+    }
+
+    /// <summary>
+    /// Handles a name in the body of an inlined helper that the generated code cannot use, such as a private member of
+    /// the helper's class. A constant is replaced with its value, and other members are reported.
+    /// </summary>
+    private bool TryRewriteInaccessibleName(IdentifierNameSyntax node, ISymbol? symbol, out ExpressionSyntax constant)
+    {
+        constant = null!;
+        switch (node.Parent)
+        {
+            // The whole access is handled instead of its name.
+            case MemberAccessExpressionSyntax access when access.Name == node:
+            case MemberBindingExpressionSyntax:
+                return false;
+            case QualifiedNameSyntax qualified when qualified.Right == node:
+                ReportInaccessible(symbol);
+                return false;
+            case AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax } assignment when assignment.Left == node:
+                ReportInaccessible(symbol);
+                if (symbol is IPropertySymbol { SetMethod: { } setter } property && !IsAccessibleFromOutput(setter) &&
+                    assignment.Right is not InitializerExpressionSyntax)
+                    ReportInaccessible(setter, property);
+                return false;
+            default:
+                return TryRewriteExpandedDependency(node, symbol, out constant);
+        }
+    }
+
+    /// <summary>
+    /// Returns whether the mapper that receives the generated code can use the symbol. The body of the mapping itself is
+    /// already there, so only the code of inlined helpers can fail this check.
+    /// </summary>
+    private bool IsAccessibleFromOutput(ISymbol symbol)
+    {
+        if (_context.CallStack.Count == 0 || _context.OutputType is null ||
+            symbol is not (IFieldSymbol or IPropertySymbol or IMethodSymbol or INamedTypeSymbol))
+            return true;
+        // A reduced extension method has no accessibility of its own.
+        return model.Compilation.IsSymbolAccessibleWithin((symbol as IMethodSymbol)?.ReducedFrom ?? symbol, _context.OutputType);
+    }
+
+    private void ReportInaccessible(ISymbol? symbol, ISymbol? reported = null)
+    {
+        if (symbol is null || IsAccessibleFromOutput(symbol)) return;
+        if (_extensionExpansion)
+            _context.UnsupportedExtensions.Add((reported ?? symbol, "an expanded body references an inaccessible member"));
+        _context.InaccessibleMembers.Add(reported ?? symbol);
     }
 
     private static MemberAccessExpressionSyntax QualifyMember(SimpleNameSyntax name, ExpressionSyntax owner) =>

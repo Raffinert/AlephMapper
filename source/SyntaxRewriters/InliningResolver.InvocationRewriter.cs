@@ -19,10 +19,10 @@ internal sealed partial class InliningResolver(
     InliningOptions options,
     ITypeSymbol? returnTypeToAnnotate = null,
     IReadOnlyDictionary<IParameterSymbol, ExpressionSyntax>? parameterSubstitutions = null,
-    InliningContext? context = null)
+    InliningContext? context = null,
+    IReadOnlyDictionary<ITypeParameterSymbol, ITypeSymbol>? typeArguments = null)
     : CSharpSyntaxRewriter
 {
-    internal const string InlinedConditionalAnnotation = "AlephMapper.InlinedConditional";
     internal const string InlinedReturnCreationAnnotation = "AlephMapper.InlinedReturnCreation";
 
     private readonly Stack<(ISymbol Symbol, ExpressionSyntax Replacement)> _lambdaVariables = new();
@@ -44,7 +44,8 @@ internal sealed partial class InliningResolver(
     // Only the currently visited switch arm owns these locals. Keep the original
     // Roslyn symbols, not their identifier text, to avoid collisions with callers.
     private readonly Stack<(ISymbol Symbol, ExpressionSyntax Replacement)> _switchPatternVariables = new();
-    public IEnumerable<string> UsingDirectives => _context.InlinedMethods.SelectMany(il => il.Value.UsingDirectives).Distinct();
+    public IEnumerable<MappingAnalysis> InlinedMappings => _context.InlinedMethods.Values;
+    public IReadOnlyList<ISymbol> InaccessibleMembers => _context.InaccessibleMembers;
 
     public IReadOnlyList<CircularReferenceInfo> CircularReferences => _context.CircularReferences;
     public IReadOnlyList<UnsafeConditionalReceiverInfo> UnsafeConditionalReceivers => _context.UnsafeConditionalReceivers;
@@ -114,10 +115,13 @@ internal sealed partial class InliningResolver(
             if (value is not (IdentifierNameSyntax or MemberAccessExpressionSyntax or
                 ElementAccessExpressionSyntax or InvocationExpressionSyntax or
                 LiteralExpressionSyntax or ThisExpressionSyntax or BaseExpressionSyntax or
-                ParenthesizedExpressionSyntax))
+                ParenthesizedExpressionSyntax) && !value.IsKind(SyntaxKind.SuppressNullableWarningExpression))
                 value = ParenthesizedExpression(value);
             return value.WithTriviaFrom(node);
         }
+
+        if (TryRewriteInaccessibleName(node, symbol, out var constant))
+            return constant;
 
         // Generated members from different partial declarations share one file.
         // Bind names in their original semantic model before imports are merged.
@@ -126,9 +130,11 @@ internal sealed partial class InliningResolver(
         {
             var alias = model.GetAliasInfo(node);
             var target = alias?.Target ?? symbol;
+            if (target is ITypeParameterSymbol typeParameter && typeArguments is not null)
+                return TypeParameterSyntax(node, typeParameter);
             if (target is INamedTypeSymbol or INamespaceSymbol)
             {
-                var qualified = target.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                var qualified = QualifiedName((INamespaceOrTypeSymbol)target);
                 return ParseName(qualified).WithTriviaFrom(node);
             }
 
@@ -179,6 +185,7 @@ internal sealed partial class InliningResolver(
             CastExpressionSyntax or PrefixUnaryExpressionSyntax or
                 PostfixUnaryExpressionSyntax or MemberAccessExpressionSyntax or
                 ElementAccessExpressionSyntax or IsPatternExpressionSyntax => true,
+            ConditionalAccessExpressionSyntax access => access.Expression == call,
             ConditionalExpressionSyntax conditional when conditional.Condition == call =>
                 body is ConditionalExpressionSyntax or AssignmentExpressionSyntax,
             _ => false
@@ -278,10 +285,9 @@ internal sealed partial class InliningResolver(
                         // so Select(Normalize).Select(Normalize) is accepted.
                         var rewrittenReceiver = (ExpressionSyntax)Visit(node.Expression)!;
 
-                        if (!TryExpandBody(callee, null, out var inlinedBody))
+                        if (!TryExpandBody(callee, methodGroup, null, out var substitutedBody, includeUntyped: true))
                             return base.VisitInvocationExpression(node);
                         // Lambda parameters intentionally keep the callee's parameter names.
-                        var substitutedBody = PreserveReturnConversion(callee, inlinedBody, includeUntyped: true);
 
                         LambdaExpressionSyntax lambda;
                         if (lambdaParams.Length == 1)
@@ -312,23 +318,20 @@ internal sealed partial class InliningResolver(
 
         // NullConditionalRewrite.None must leave the original conditional call intact.
         // Inlining it would detach the body from the ?. operator and change null semantics.
-        if (IsAfterPreservedOperator(node))
+        if (IsAfterPreservedOperator(node, invokedMethod))
         {
             return node.WithArgumentList((ArgumentListSyntax)Visit(node.ArgumentList)!);
         }
 
-        if (!TryBindCallArguments(node, invokedMethod, callee2, out var substitutionsMap, out var conditionalAccessExpression))
+        if (!TryBindCallArguments(node, invokedMethod, callee2, out var substitutionsMap))
         {
             return base.VisitInvocationExpression(node)?.WithoutTrivia();
         }
 
-        if (!TryExpandBody(callee2, substitutionsMap, out var inlinedBody2))
+        if (!TryExpandBody(callee2, invokedMethod, substitutionsMap, out var substituted))
             return base.VisitInvocationExpression(node)?.WithoutTrivia();
-        var substituted = PreserveReturnConversion(callee2, inlinedBody2);
         if (NeedsGroupingAtInlineSite(node, substituted))
             substituted = ParenthesizedExpression(substituted);
-        if (conditionalAccessExpression)
-            substituted = substituted.WithAdditionalAnnotations(new SyntaxAnnotation(InlinedConditionalAnnotation));
         return substituted;
     }
 }

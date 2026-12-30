@@ -11,7 +11,7 @@ namespace AlephMapper.Tests;
 partial class ComplexValueTypeMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="MapToDestination(global::AlephMapper.Tests.ComplexValueTypeSource)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.ComplexValueTypeMapper.MapToDestination(AlephMapper.Tests.ComplexValueTypeSource)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

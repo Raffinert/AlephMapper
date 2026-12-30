@@ -12,7 +12,7 @@ namespace AlephMapper.Tests;
 partial class TechDebtPersonMapperIgnore
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="ToDto(global::AlephMapper.Tests.TechDebtTestPerson)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.TechDebtPersonMapperIgnore.ToDto(AlephMapper.Tests.TechDebtTestPerson)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

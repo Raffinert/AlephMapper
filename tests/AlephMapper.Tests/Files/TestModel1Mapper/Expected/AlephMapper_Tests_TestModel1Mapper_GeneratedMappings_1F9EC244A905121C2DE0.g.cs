@@ -11,7 +11,7 @@ namespace AlephMapper.Tests;
 partial class TestModel1Mapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="MapToTestModel1Dto(global::AlephMapper.Tests.TestModel1)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.TestModel1Mapper.MapToTestModel1Dto(AlephMapper.Tests.TestModel1)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -45,7 +45,7 @@ partial class TestModel1Mapper
         };
 
     /// <summary>
-    /// This is an auto-generated update method for <see cref="MapToTestModel1Dto(global::AlephMapper.Tests.TestModel1)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.TestModel1Mapper.MapToTestModel1Dto(AlephMapper.Tests.TestModel1)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>

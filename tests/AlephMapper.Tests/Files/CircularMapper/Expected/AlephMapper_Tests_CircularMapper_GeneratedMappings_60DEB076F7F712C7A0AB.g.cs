@@ -11,7 +11,7 @@ namespace AlephMapper.Tests;
 partial class CircularMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="ProcessValue(global::AlephMapper.Tests.CircularTestModel)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.CircularMapper.ProcessValue(AlephMapper.Tests.CircularTestModel)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -26,7 +26,7 @@ partial class CircularMapper
             : (string)null) ?? "";
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="UpdateSimpleDto(global::AlephMapper.Tests.CircularTestModel)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.CircularMapper.UpdateSimpleDto(AlephMapper.Tests.CircularTestModel)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -44,7 +44,7 @@ partial class CircularMapper
         };
 
     /// <summary>
-    /// This is an auto-generated update method for <see cref="UpdateSimpleDto(global::AlephMapper.Tests.CircularTestModel)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.CircularMapper.UpdateSimpleDto(AlephMapper.Tests.CircularTestModel)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>

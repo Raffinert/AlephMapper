@@ -11,9 +11,9 @@ namespace AlephMapper.SyntaxRewriters;
 
 internal sealed partial class InliningResolver
 {
-    private bool TryExpandBody(MappingAnalysis mapping,
+    private bool TryExpandBody(MappingAnalysis mapping, IMethodSymbol invoked,
         IReadOnlyDictionary<IParameterSymbol, ExpressionSyntax>? substitutions,
-        out ExpressionSyntax body, bool extensionExpansion = false)
+        out ExpressionSyntax body, bool includeUntyped = false, bool extensionExpansion = false)
     {
         var method = SymbolHelpers.Normalize(mapping.MethodSymbol);
         body = mapping.BodyExpression;
@@ -22,30 +22,39 @@ internal sealed partial class InliningResolver
             RecordCircularReference(method);
             return false;
         }
+        if (!TryGetTypeArguments(invoked, mapping, out var arguments)) return false;
+        var unnamedTypeCount = _context.UnnamedTypeCount;
+        var rollback = _context.CreateRollback();
         _context.CallStack.Add(method);
         try
         {
             _context.InlinedMethods[method] = mapping;
             var child = new InliningResolver(mapping.SemanticModel, catalog, options,
-                mapping.ReturnType, substitutions, _context)
+                mapping.ReturnType, substitutions, _context, arguments)
             {
                 _extensionExpansion = _extensionExpansion || extensionExpansion
             };
-            body = (ExpressionSyntax)child.Visit(mapping.BodyExpression)!;
-            return true;
+            body = child.PreserveReturnConversion(mapping, (ExpressionSyntax)child.Visit(mapping.BodyExpression)!, includeUntyped);
+            // The call can infer an anonymous type, but the body cannot name it.
+            if (_context.UnnamedTypeCount == unnamedTypeCount) return true;
+            rollback();
+            return false;
         }
-        finally { _context.CallStack.Remove(method); }
+        finally
+        {
+            _context.CallStack.Remove(method);
+            _context.UnnamedTypeCount = unnamedTypeCount;
+        }
     }
 
-    private ExpressionSyntax PreserveReturnConversion(MappingAnalysis mapping, ExpressionSyntax body, bool includeUntyped = false)
+    private ExpressionSyntax PreserveReturnConversion(MappingAnalysis mapping, ExpressionSyntax body, bool includeUntyped)
     {
         body = body.WithoutTrivia();
         var info = mapping.SemanticModel.GetTypeInfo(mapping.BodyExpression);
         if ((info.Type is not null || includeUntyped) &&
             SymbolEqualityComparer.Default.Equals(info.ConvertedType, mapping.ReturnType) &&
             !SymbolEqualityComparer.Default.Equals(info.Type, mapping.ReturnType))
-            body = CastExpression(ParseTypeName(TypeDisplay.ForSymbol(mapping.ReturnType,
-                mapping.ReturnType.NullableAnnotation, options.NullablePolicy)), ParenthesizedExpression(body));
+            body = CastExpression(ParseTypeName(TypeName(mapping.ReturnType)), ParenthesizedExpression(body));
         return body;
     }
 }

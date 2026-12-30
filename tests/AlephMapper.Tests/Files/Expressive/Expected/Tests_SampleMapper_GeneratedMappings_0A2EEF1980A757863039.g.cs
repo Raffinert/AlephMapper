@@ -12,7 +12,7 @@ namespace Tests;
 partial class SampleMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="ProjectName(global::Tests.SampleSource)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:Tests.SampleMapper.ProjectName(Tests.SampleSource)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

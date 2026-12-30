@@ -12,7 +12,7 @@ namespace Tests;
 partial class SampleMapper
 {
     /// <summary>
-    /// This is an auto-generated update method for <see cref="Map(global::Tests.Source)"/>.
+    /// This is an auto-generated update method for <see cref="M:Tests.SampleMapper.Map(Tests.Source)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>

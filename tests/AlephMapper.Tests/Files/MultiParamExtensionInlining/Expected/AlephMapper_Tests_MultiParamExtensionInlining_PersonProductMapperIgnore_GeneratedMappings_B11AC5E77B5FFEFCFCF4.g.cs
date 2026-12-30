@@ -12,7 +12,7 @@ namespace AlephMapper.Tests.MultiParamExtensionInlining;
 partial class PersonProductMapperIgnore
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="ToDto(global::AlephMapper.Tests.MultiParamExtensionInlining.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.MultiParamExtensionInlining.PersonProductMapperIgnore.ToDto(AlephMapper.Tests.MultiParamExtensionInlining.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

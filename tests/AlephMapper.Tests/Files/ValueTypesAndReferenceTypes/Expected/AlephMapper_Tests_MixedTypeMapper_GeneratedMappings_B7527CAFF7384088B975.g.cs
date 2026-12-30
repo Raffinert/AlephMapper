@@ -12,7 +12,7 @@ namespace AlephMapper.Tests;
 partial class MixedTypeMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="MapToDestination(global::AlephMapper.Tests.MixedTypeSource)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.MixedTypeMapper.MapToDestination(AlephMapper.Tests.MixedTypeSource)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -38,7 +38,7 @@ partial class MixedTypeMapper
         };
 
     /// <summary>
-    /// This is an auto-generated update method for <see cref="MapToDestination(global::AlephMapper.Tests.MixedTypeSource)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.MixedTypeMapper.MapToDestination(AlephMapper.Tests.MixedTypeSource)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>

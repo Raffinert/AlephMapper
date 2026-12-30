@@ -13,7 +13,7 @@ namespace AlephMapper.Tests;
 partial class NullCoalesceValueAssignmentMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="Map(global::AlephMapper.Tests.ValueSource)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.NullCoalesceValueAssignmentMapper.Map(AlephMapper.Tests.ValueSource)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

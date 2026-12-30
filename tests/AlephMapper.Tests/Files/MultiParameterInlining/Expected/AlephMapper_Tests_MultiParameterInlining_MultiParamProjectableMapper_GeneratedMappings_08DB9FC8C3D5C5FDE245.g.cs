@@ -12,7 +12,7 @@ namespace AlephMapper.Tests.MultiParameterInlining;
 partial class MultiParamProjectableMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="Map(global::AlephMapper.Tests.MultiParameterInlining.Person, int)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.MultiParameterInlining.MultiParamProjectableMapper.Map(AlephMapper.Tests.MultiParameterInlining.Person,System.Int32)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

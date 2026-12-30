@@ -62,7 +62,7 @@ public class NonStaticMapperTests
             """);
 
         await Assert.That(generated).Contains("user.Group.Label.Trim()");
-        await Assert.That(generated).DoesNotContain("GroupDto.GetProjection(");
+        await Assert.That(generated).DoesNotContain("GroupDto.GetProjection(user");
         await Assert.That(generated).DoesNotContain("Select(GroupDto.GetProjection)");
     }
 

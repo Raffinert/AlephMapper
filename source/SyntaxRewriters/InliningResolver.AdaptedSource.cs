@@ -30,7 +30,7 @@ internal sealed partial class InliningResolver
             }
         }
 
-        return model.GetTypeInfo(expression).Type;
+        return model.GetTypeInfo(expression).Type is { } type ? Substitute(type) : null;
     }
 
     /// <summary>Returns the member that the expression reads, taking the adapted source into account.</summary>

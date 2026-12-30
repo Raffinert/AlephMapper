@@ -1,6 +1,6 @@
 # Projectable mapping and EF Core projections
 
-Use these patterns only when they match the installed AlephMapper version. The original mapping remains callable C#; the generated `<MethodName>Expression` is the projection factory. `[Projectable(Name = "{0}Projection")]` on a class or method sets another name, where `{0}` is the name of the mapping and is required on a class (0.10.0 and later).
+Use these patterns only when they match the installed AlephMapper version. The original mapping remains callable C#; the generated `<MethodName>Expression` is the projection factory. `[Projectable(Name = "{0}Projection")]` on a class or method sets another name, where `{0}` is the name of the mapping (0.10.0 and later). Version 0.10.1 and later also replace `{1}` with the source type and `{2}` with the result type, and accept the named forms `{Name}`, `{Source}` and `{Destination}`: `[Projectable(Name = "{Name}{Source}Expression")]` on a class gives overloads such as `ToDto(Person)` and `ToDto(Order)` different names, which avoids `AM0022`. A name on a class must contain a placeholder.
 
 ## One mapping, two consumption modes
 
@@ -50,7 +50,7 @@ This is useful for statically known business rules. Do not use it as a substitut
 
 - Supported static expression-bodied helpers, traditional `this` extension methods, and C# 14 extension-block instance methods/getter-only expression properties can be inlined (C# 14 requires Roslyn 5.0+).
 - `source.Addresses.Select(AddressMapper.ToDto).ToList()` and the collection-expression form `[.. source.Addresses.Select(AddressMapper.ToDto)]` are available composition patterns when the mapper helper is suitable for inlining (collection expressions are rewritten into array/list creations and `Enumerable` calls); inspect generated output and execute a provider test.
-- Named arguments, including out-of-order ones, are supported in projections; generated expressions pass them by position and make omitted optional arguments of the same call explicit.
+- Named arguments, including out-of-order ones, are supported in projections; generated expressions pass them by position and make omitted optional arguments of the same call explicit. Before C# 14, omitted optional arguments are made explicit in calls without named arguments too.
 - Never assume arbitrary methods, unsupported extension-member forms (such as generic or block-bodied members), recursion, or unsupported C# syntax can be represented in an expression tree. See the [extension compatibility matrix](https://github.com/Raffinert/AlephMapper/blob/main/docs/extension-members-compatibility-matrix.md).
 - Do not rely on `Include` to repair a projection: verify navigation translation against the chosen EF Core provider.
 - Validate observed rows and meaningful SQL behavior with SQLite/SQL Server tests, not just `IEnumerable` tests.

@@ -31,20 +31,44 @@ public static partial class PersonMapper
 }
 ```
 
-`{0}` is the name of the mapping:
+The name can contain placeholders, either positional or named:
+
+| Positional | Named | Value |
+| --- | --- | --- |
+| `{0}` | `{Name}` | Name of the mapping |
+| `{1}` | `{Source}` | Name of the source type |
+| `{2}` | `{Destination}` | Name of the result type |
 
 | Setting | Name of the expression for `Map` |
 | --- | --- |
 | `Name = "{0}Expression"` (default) | `MapExpression()` |
 | `Name = "{0}Projection"` | `MapProjection()` |
 | `Name = "{0}"` | `Map()`, an overload without the source parameter |
+| `Name = "{0}{1}Expression"` or `"{Name}{Source}Expression"` | `MapPersonExpression()` |
+| `Name = "{1}To{2}"` or `"{Source}To{Destination}"` | `PersonToPersonDto()` |
 | `Name = "ToListItem"` | `ToListItem()` |
 
-A name on a method or property overrides the name on the class. A name on the class must contain `{0}`, because it applies to every mapping. Otherwise, or if the resulting name is not valid, [`AM0024`](diagnostics.md#am0024) is reported.
+A name on a method or property overrides the name on the class. A name on the class must contain a placeholder, because it applies to every mapping. Otherwise, or if the resulting name is not valid, [`AM0024`](diagnostics.md#am0024) is reported.
+
+Overloads that differ only in their source type need different names, because the expression has no source parameter. One name on the class is enough:
+
+```csharp
+[Projectable(Name = "{Name}{Source}Expression")]
+public static partial class Mapper
+{
+    // ToDtoPersonExpression()
+    public static PersonDto ToDto(this Person person) => new() { Name = person.Name };
+
+    // ToDtoOrderExpression()
+    public static OrderDto ToDto(this Order order) => new() { Id = order.Id };
+}
+```
+
+With the default name, only the first of them gets an expression, and [`AM0022`](diagnostics.md#am0022) is reported for the second. Names of other types are written without symbols: `int?` is `NullableInt32`, `Person[]` is `PersonArray`, and `List<Person>` is `ListOfPerson`.
 
 With `Name = "{0}"`, a mapping with extra parameters can match another overload: the expression for `Map(Person, Person)` is `Map(Person)`. If that method exists, the expression is not generated and `AM0022` is reported.
 
-In `[Adapt]`, `Name` is the name of every generated method and can also contain `{0}`.
+In `[Adapt]`, `Name` is the name of every generated method and can contain the same placeholders. The source and result types are the adapted types there.
 
 ## Context parameters
 
@@ -71,6 +95,8 @@ The expression is still a single-source-parameter `Expression<Func<Employee, Emp
 ## Nested and extension-method inlining
 
 Supported expression-bodied mapping and helper methods can call other supported methods. AlephMapper inlines their bodies at compile time, including extension methods and supported method groups such as `items.Select(MapLine)`.
+
+Generic helpers are inlined with the types of the call: `Box<T>.Default` in the helper becomes `Box<int>.Default`. The call stays as it is when the body cannot be used with these types: it calls a static member of a type parameter (`T.Parse(text)`), it names a type parameter that is an anonymous type, or it compares references with `==` and the actual type has its own `==` operator, such as `string`.
 
 ```csharp
 public static class ProductExtensions
@@ -120,7 +146,7 @@ This generates `UserGroupDto.GetProjectionExpression()`. A handwritten factory s
 - Other mappings inline it, including `UserGroupDto.GetProjection(user.Group)` and `user.Groups.Select(UserGroupDto.GetProjection)`.
 - Static methods of non-static types are inlined only when the type or one of its methods has an AlephMapper attribute. Ordinary factories, such as `Money.From(amount)`, stay as calls.
 - An attribute on the type applies to all its supported static methods. Annotate individual methods when the type also has other static members.
-- An inlined body must be usable from the mapper that inlines it, so avoid private constructors and constants in mappings that other types call.
+- An inlined body must be usable from the mapper that inlines it, so avoid private constructors, setters and fields in mappings that other types call (`AM0026`). A private constant is replaced with its value.
 
 ## Null-conditional expressions
 
@@ -254,10 +280,12 @@ Inspect the generated source for inlined helpers, adapted members, null handling
 
 For every `AMxxxx` ID, default severity, cause, fix, and missing-companion consequence, use the [diagnostic catalog](diagnostics.md). For exact companion signatures, see the [generated API reference](generated-api-reference.md).
 
-- **Missing generated method:** check that the mapper and its enclosing types are `partial`, the method is `static` with a single-expression body, and the attribute placement. For C# 14 extension members, verify Roslyn 5.0+ and the supported member forms (`AM0020`).
+- **Missing generated method:** check that the mapper and its enclosing types are `partial`, the method is `static` with a single-expression body (`AM0025`), and the attribute placement. For C# 14 extension members, verify Roslyn 5.0+ and the supported member forms (`AM0020`).
 - **Expression missing with `AM0016`:** a receiver such as `GetAddress()?.City` cannot be repeated for a null check. Use a member path, make the method a single expression that AlephMapper can inline, or select `NullConditionalRewrite.Ignore`. Member paths in mappings that return `bool` use `Ignore` by default and are not affected.
 - **EF Core cannot translate a projection:** inspect the generated expression and the provider exception. A generated C# expression tree does not guarantee SQL translation.
 - **Helper was not inlined:** use a supported, visible method with a single-expression body, in a static class or in a type with an AlephMapper attribute; cyclic helper calls are rejected (`AM0002`/`AM0003`).
+- **Companion missing with `AM0026`:** an inlined helper of another class uses a member that only that class can access. Make the member `internal`, or move the helper into the mapper.
+- **`[Experimental]` and `[Obsolete]` members:** suppress the compiler diagnostic where the mapping is written, for example with `#pragma warning disable`. The generated copy of the code does not report it again. Use of an `[Obsolete(..., error: true)]` member cannot be suppressed.
 - **Null reference after `?.`:** `NullConditionalRewrite.Ignore` removes the null check, and mappings that return `bool` use it by default for member paths. Call the original method in memory, or select `Rewrite`.
 - **Adaptation failed:** check used members, constructors, destination writeability, and `Name` for expression generation. See the [`[Adapt]` guide](Adapt-Attribute.md).
 - **Generated member collision or invalid mapper class:** check diagnostics `AM0021`/`AM0022`.

@@ -11,7 +11,7 @@ namespace AlephMapper.Tests;
 partial class Address1Mapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="MapToDto(global::AlephMapper.Tests.Address1)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.Address1Mapper.MapToDto(AlephMapper.Tests.Address1)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

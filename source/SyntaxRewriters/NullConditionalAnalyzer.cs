@@ -194,6 +194,18 @@ internal static class NullConditionalAnalyzer
                  !node.IsKind(SyntaxKind.PostIncrementExpression) && !node.IsKind(SyntaxKind.PostDecrementExpression)
         });
 
+    /// <summary>
+    /// Returns whether the compiler remembers that the receiver is not null after comparing it with null. It does this
+    /// for variables and their members, but not for the result of a call, which it considers nullable every time.
+    /// </summary>
+    public static bool HasTrackedNullState(ExpressionSyntax receiver) => receiver switch
+    {
+        IdentifierNameSyntax or ThisExpressionSyntax => true,
+        MemberAccessExpressionSyntax access => HasTrackedNullState(access.Expression),
+        ParenthesizedExpressionSyntax parenthesized => HasTrackedNullState(parenthesized.Expression),
+        _ => false
+    };
+
     private static bool IsPureMethod(IMethodSymbol method) =>
         method.ContainingType is { } type &&
         (type.SpecialType == SpecialType.System_String ||
