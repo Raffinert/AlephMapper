@@ -161,14 +161,17 @@ internal static class MappingAnalysisFactory
 
     private static string GetProjectionName(ISymbol member, INamedTypeSymbol mapper)
     {
-        if (GetProjectableArgument(member, nameof(ProjectableAttribute.Name)) is string name && !string.IsNullOrWhiteSpace(name))
+        var name = GetProjectableArgument(member, nameof(ProjectableAttribute.Name)) as string;
+        if (string.IsNullOrWhiteSpace(name))
         {
-            return name;
+            name = GetProjectableArgument(mapper, nameof(ProjectableAttribute.Name)) as string;
+            if (name is null || !GeneratedName.HasPlaceholder(name))
+            {
+                name = GeneratedName.DefaultExpression;
+            }
         }
 
-        var naming = GetProjectableArgument(member, nameof(ProjectableAttribute.Naming)) ??
-                     GetProjectableArgument(mapper, nameof(ProjectableAttribute.Naming));
-        return naming is (int)ExpressionNaming.SameName ? member.Name : member.Name + "Expression";
+        return GeneratedName.Resolve(name!, member.Name);
     }
 
     private static object? GetProjectableArgument(ISymbol symbol, string argumentName) =>

@@ -96,6 +96,8 @@ These are the diagnostic IDs declared by the current generator in [`DiagnosticDe
 
 ## AM0024
 
-**Generated member name is not valid · Error.** `Name` in `[Projectable]` or `[Adapt]` is not a C# identifier, is a keyword, or is the name of the containing type. The companion is omitted. It is also reported for `[Projectable(Name = "...")]` on a class, because the name would apply to every mapping; set `Name` on a method, or use `Naming` on the class. The expressions then keep their default names.
+**Generated member name is not valid · Error.** The `Name` in `[Projectable]` or `[Adapt]`, after `{0}` is replaced with the name of the mapping, is not a C# identifier, is a keyword, or is the name of the containing type. A mistake in the placeholder, such as `{1}Projection`, is reported too. The companion is omitted.
+
+It is also reported when the `Name` in `[Projectable]` on a class does not contain `{0}`, because every mapping would get the same name. The expressions then keep their default names.
 
 The source of truth for diagnostic IDs is the descriptor declaration plus [analyzer release tracking](../source/AnalyzerReleases.Unshipped.md). For API shapes and troubleshooting, see the [generated API reference](generated-api-reference.md) and [advanced usage](advanced-usage.md#troubleshooting).

@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AlephMapper.IntegrationTests;
 
-[Projectable(Naming = ExpressionNaming.SameName)]
+[Projectable(Name = "{0}")]
 public static partial class SameNameMapper
 {
     public static NullPolicyDepartmentDto Map(Department department) => new()

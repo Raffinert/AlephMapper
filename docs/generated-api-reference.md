@@ -8,7 +8,7 @@ Classic mappings are `static` methods in a `partial` class, record, or struct, w
 
 | Attribute | Targets | Default |
 | --- | --- | --- |
-| `[Projectable]` | Class, method, property | `NullConditionalRewrite.Auto`: `Rewrite`, except `Ignore` for member paths with a `bool` result; `ExpressionNaming.AppendExpression` |
+| `[Projectable]` | Class, method, property | `NullConditionalRewrite.Auto`: `Rewrite`, except `Ignore` for member paths with a `bool` result; `Name = "{0}Expression"`, where `{0}` is the name of the mapping |
 | `[Updatable]` | Class, method | `CollectionPropertiesPolicy.Skip` |
 | `[Adapt]` | Method | `Map | Expression`, `NullConditionalRewrite.Auto`: the expression follows the same rule and the mapping method keeps `?.`; `Name` is required for expression generation |
 

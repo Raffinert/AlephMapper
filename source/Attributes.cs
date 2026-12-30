@@ -56,32 +56,10 @@ internal sealed class ProjectableAttribute : Attribute
     public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Auto;
 
     /// <summary>
-    /// Gets or sets the exact name of the generated expression method. It overrides <see cref="Naming"/>.
-    /// Applies to a method or a property, not to a class.
+    /// Gets or sets the name of the generated expression method, where <c>{0}</c> is the name of the original member.
+    /// Use <c>{0}</c> alone to generate an overload with the same name. A name set on a class must contain <c>{0}</c>.
     /// </summary>
-    public string Name { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Gets or sets how the expression method is named when <see cref="Name"/> is not set.
-    /// </summary>
-    public ExpressionNaming Naming { get; set; } = ExpressionNaming.AppendExpression;
-}
-
-/// <summary>
-/// Configures how generated expression methods are named
-/// </summary>
-[Embedded]
-internal enum ExpressionNaming
-{
-    /// <summary>
-    /// Append <c>Expression</c> to the name of the original member: <c>Convert</c> becomes <c>ConvertExpression()</c>
-    /// </summary>
-    AppendExpression,
-
-    /// <summary>
-    /// Use the name of the original member: <c>Convert(source)</c> gets the overload <c>Convert()</c>
-    /// </summary>
-    SameName
+    public string Name { get; set; } = "{0}Expression";
 }
 
 /// <summary>
@@ -148,6 +126,7 @@ internal sealed class AdaptAttribute : Attribute
 
     /// <summary>
     /// Gets or sets the exact name of the generated methods, which are overloads of each other.
+    /// <c>{0}</c> is replaced with the name of the original method.
     /// Required when expression generation is requested.
     /// </summary>
     public string Name { get; set; } = string.Empty;

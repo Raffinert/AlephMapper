@@ -297,11 +297,12 @@ internal static class MapperSourceOutput
             if (reason is not null) context.ReportDiagnostic(Diagnostic.Create(
                 DiagnosticDescriptors.UnsupportedExtensionMember, member.Locations.FirstOrDefault(), member.Name, reason));
         }
-        if (SymbolHelpers.GetAttributeArgumentValue(mapperType, typeof(ProjectableAttribute).FullName, nameof(ProjectableAttribute.Name)) is not null)
+        if (SymbolHelpers.GetAttributeArgumentValue(mapperType, typeof(ProjectableAttribute).FullName, nameof(ProjectableAttribute.Name)) is string typeName &&
+            !string.IsNullOrWhiteSpace(typeName) && !GeneratedName.HasPlaceholder(typeName))
         {
             context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.InvalidGeneratedName,
                 mapperType.Locations.FirstOrDefault(), mapperType.Name,
-                "[Projectable] on a type applies to all its mappings, so set Name on a method or use Naming"));
+                $"'{typeName}' would name every mapping of the type, so it must contain {{0}}, which is the name of the mapping"));
         }
 
         var conflictingProjections = new HashSet<MethodSignature>(mappings.Where(m => m.IsProjectable)

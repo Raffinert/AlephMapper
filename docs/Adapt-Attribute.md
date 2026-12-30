@@ -106,7 +106,7 @@ PersonDto person = PersonMapper.MapPerson(personSource, currentYear);
 | `AdaptGeneration.Update` | An overload that updates an existing destination instance. |
 | `AdaptGeneration.Map | AdaptGeneration.Expression` | Both members; this is the default. |
 
-`Name` is the exact name of every generated method. They are overloads with different parameters.
+`Name` is the exact name of every generated method. They are overloads with different parameters. `{0}` in it is replaced with the name of the template method, so `Name = "{0}Employee"` on `Map` gives `MapEmployee`.
 
 ```csharp
 [Adapt(typeof(Employee), typeof(EmployeeDto), Name = "MapEmployee")]

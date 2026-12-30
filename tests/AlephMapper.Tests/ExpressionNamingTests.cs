@@ -18,10 +18,10 @@ public class ExpressionNamingTests
 
     [Test]
     [Arguments("[Projectable]", "MapExpression")]
-    [Arguments("[Projectable(Naming = ExpressionNaming.AppendExpression)]", "MapExpression")]
-    [Arguments("[Projectable(Naming = ExpressionNaming.SameName)]", "Map")]
+    [Arguments("[Projectable(Name = \"{0}Projection\")]", "MapProjection")]
+    [Arguments("[Projectable(Name = \"{0}\")]", "Map")]
     [Arguments("[Projectable(Name = \"ToListItem\")]", "ToListItem")]
-    [Arguments("[Projectable(Name = \"ToListItem\", Naming = ExpressionNaming.SameName)]", "ToListItem")]
+    [Arguments("[Projectable(Name = \"To{0}Or{0}\")]", "ToMapOrMap")]
     [Arguments("[Projectable(Name = \"\")]", "MapExpression")]
     public async Task Projectable_names_the_expression(string attribute, string expected)
     {
@@ -38,16 +38,16 @@ public class ExpressionNamingTests
     }
 
     [Test]
-    public async Task Method_naming_overrides_class_naming()
+    public async Task Method_name_overrides_class_name()
     {
         var (names, diagnostics) = await Generate("""
-            [Projectable(Naming = ExpressionNaming.SameName)]
+            [Projectable(Name = "{0}")]
             public static partial class Mapper
             {
                 public static PersonDto Inherited(Person person) => new() { First = person.First };
                 [Projectable]
                 public static PersonDto Unset(Person person) => new() { First = person.First };
-                [Projectable(Naming = ExpressionNaming.AppendExpression)]
+                [Projectable(Name = "{0}Expression")]
                 public static PersonDto Appended(Person person) => new() { First = person.First };
                 [Projectable(Name = "Custom")]
                 public static PersonDto Named(Person person) => new() { First = person.First };
@@ -62,7 +62,7 @@ public class ExpressionNamingTests
     public async Task Extension_members_can_use_the_same_name()
     {
         var (names, diagnostics) = await Generate("""
-            [Projectable(Naming = ExpressionNaming.SameName)]
+            [Projectable(Name = "{0}")]
             public static partial class Mapper
             {
                 extension(Person person)
@@ -100,9 +100,27 @@ public class ExpressionNamingTests
     }
 
     [Test]
+    public async Task Adapt_name_can_use_the_name_of_the_mapping()
+    {
+        var (names, diagnostics) = await Generate("""
+            public static partial class Mapper
+            {
+                [Adapt(typeof(Employee), typeof(EmployeeDto), Name = "{0}Employee")]
+                public static PersonDto Map(Person person) => new() { First = person.First };
+            }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(names).IsEquivalentTo(["MapEmployee(global::Employee)", "MapEmployee()"]);
+    }
+
+    [Test]
     [Arguments("1abc")]
     [Arguments("class")]
     [Arguments("Map Person")]
+    [Arguments("{1}Projection")]
+    [Arguments("{Name}Projection")]
+    [Arguments("{0")]
     [Arguments("Mapper")]
     public async Task Invalid_name_reports_AM0024(string name)
     {
@@ -120,7 +138,7 @@ public class ExpressionNamingTests
     }
 
     [Test]
-    public async Task Name_on_a_class_reports_AM0024_and_keeps_the_default_names()
+    public async Task Class_name_without_a_placeholder_reports_AM0024_and_keeps_the_default_names()
     {
         var (names, diagnostics) = await Generate("""
             [Projectable(Name = "Custom")]
@@ -141,7 +159,7 @@ public class ExpressionNamingTests
             public static partial class Mapper
             {
                 public static PersonDto Map(Person person) => new() { First = person.First };
-                [Projectable(Naming = ExpressionNaming.SameName)]
+                [Projectable(Name = "{0}")]
                 public static PersonDto Map(Person person, Person other) => new() { First = person.First + other.First };
             }
             """);

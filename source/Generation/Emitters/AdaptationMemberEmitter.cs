@@ -58,7 +58,7 @@ internal static class AdaptationMemberEmitter
         }
 
         // The generated members are overloads: each of them has a different number of parameters.
-        var name = string.IsNullOrWhiteSpace(adaptation.GeneratedName) ? mapping.Name : adaptation.GeneratedName!;
+        var name = string.IsNullOrWhiteSpace(adaptation.GeneratedName) ? mapping.Name : GeneratedName.Resolve(adaptation.GeneratedName!, mapping.Name);
         if (CompanionDiagnostics.FindInvalidName(name, mapping, GetLocation(mapping, adaptation)) is { } invalidName)
         {
             context.ReportDiagnostic(invalidName);

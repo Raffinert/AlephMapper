@@ -19,10 +19,10 @@ Generated expressions do not imply that every expression node is translatable by
 By default, the expression for `Map` is `MapExpression()`. `[Projectable]` can change that:
 
 ```csharp
-[Projectable(Naming = ExpressionNaming.SameName)]
+[Projectable(Name = "{0}Projection")]
 public static partial class PersonMapper
 {
-    // Map(person) and Map(), which returns the expression.
+    // MapProjection()
     public static PersonDto Map(Person person) => new() { Name = person.Name };
 
     // ToListItem()
@@ -31,17 +31,20 @@ public static partial class PersonMapper
 }
 ```
 
+`{0}` is the name of the mapping:
+
 | Setting | Name of the expression for `Map` |
 | --- | --- |
-| `Naming = ExpressionNaming.AppendExpression` (default) | `MapExpression()` |
-| `Naming = ExpressionNaming.SameName` | `Map()`, an overload without the source parameter |
-| `Name = "ToListItem"` | `ToListItem()`; `Naming` is ignored |
+| `Name = "{0}Expression"` (default) | `MapExpression()` |
+| `Name = "{0}Projection"` | `MapProjection()` |
+| `Name = "{0}"` | `Map()`, an overload without the source parameter |
+| `Name = "ToListItem"` | `ToListItem()` |
 
-`Naming` can be set on the class, and a method can override it. `Name` can be set only on a method or a property. An invalid name, or `Name` on a class, reports [`AM0024`](diagnostics.md#am0024).
+A name on a method or property overrides the name on the class. A name on the class must contain `{0}`, because it applies to every mapping. Otherwise, or if the resulting name is not valid, [`AM0024`](diagnostics.md#am0024) is reported.
 
-With `SameName`, a mapping with extra parameters can match another overload: the expression for `Map(Person, Person)` is `Map(Person)`. If that method exists, the expression is not generated and `AM0022` is reported.
+With `Name = "{0}"`, a mapping with extra parameters can match another overload: the expression for `Map(Person, Person)` is `Map(Person)`. If that method exists, the expression is not generated and `AM0022` is reported.
 
-In `[Adapt]`, `Name` is also the exact name of every generated method.
+In `[Adapt]`, `Name` is the name of every generated method and can also contain `{0}`.
 
 ## Context parameters
 
