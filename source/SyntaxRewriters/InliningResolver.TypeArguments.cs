@@ -113,7 +113,7 @@ internal sealed partial class InliningResolver
 
     /// <summary>
     /// Rewrites <c>x ?? y</c> and null checks of a value whose type parameter became a type that is never null, such as
-    /// <c>int</c>. The compiler rejects them for such a type.
+    /// <c>int</c>. The compiler rejects them for such a type. The value is still evaluated, because reading it can throw.
     /// </summary>
     private ExpressionSyntax? RewriteNullTestOfTypeParameter(ExpressionSyntax node)
     {
@@ -126,14 +126,14 @@ internal sealed partial class InliningResolver
                 var value = binary.Right.IsKind(SyntaxKind.NullLiteralExpression) ? binary.Left
                     : binary.Left.IsKind(SyntaxKind.NullLiteralExpression) ? binary.Right : null;
                 return value is not null && IsNeverNullArgument(value)
-                    ? Result(binary.IsKind(SyntaxKind.NotEqualsExpression))
+                    ? Compare(value, binary.Kind())
                     : null;
             case IsPatternExpressionSyntax { Pattern: ConstantPatternSyntax constant } isNull
                 when constant.Expression.IsKind(SyntaxKind.NullLiteralExpression) && IsNeverNullArgument(isNull.Expression):
-                return Result(false);
+                return ParenthesizeCompositeExpression(Compare(isNull.Expression, SyntaxKind.EqualsExpression));
             case IsPatternExpressionSyntax { Pattern: UnaryPatternSyntax { Pattern: ConstantPatternSyntax constant } } isNotNull
                 when constant.Expression.IsKind(SyntaxKind.NullLiteralExpression) && IsNeverNullArgument(isNotNull.Expression):
-                return Result(true);
+                return ParenthesizeCompositeExpression(Compare(isNotNull.Expression, SyntaxKind.NotEqualsExpression));
             default:
                 return null;
         }
@@ -141,8 +141,17 @@ internal sealed partial class InliningResolver
         bool IsNeverNullArgument(ExpressionSyntax expression) =>
             model.GetTypeInfo(expression).Type is ITypeParameterSymbol parameter && NullConditionalAnalyzer.IsNeverNull(Substitute(parameter));
 
-        ExpressionSyntax Result(bool value) =>
-            LiteralExpression(value ? SyntaxKind.TrueLiteralExpression : SyntaxKind.FalseLiteralExpression).WithTriviaFrom(node);
+        ExpressionSyntax Compare(ExpressionSyntax operand, SyntaxKind comparison)
+        {
+            var value = VisitClean(operand);
+            // Reading a parameter has no effect, so the result is known.
+            if (value is IdentifierNameSyntax)
+                return LiteralExpression(comparison == SyntaxKind.NotEqualsExpression
+                    ? SyntaxKind.TrueLiteralExpression : SyntaxKind.FalseLiteralExpression).WithTriviaFrom(node);
+            var boxed = CastExpression(PredefinedType(Token(SyntaxKind.ObjectKeyword)), ParenthesizedExpression(value));
+            return PadBinaryOperator(BinaryExpression(comparison, boxed, LiteralExpression(SyntaxKind.NullLiteralExpression)))
+                .WithTriviaFrom(node);
+        }
     }
 
     private ITypeSymbol Substitute(ITypeSymbol type)

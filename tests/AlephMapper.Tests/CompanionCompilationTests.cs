@@ -516,7 +516,7 @@ public class CompanionCompilationTests
 
     private const string GenericModels = """
         public class Box<T> { public static readonly Box<T> Default = new(); public T Value { get; set; } = default!; public List<T> Items { get; set; } = []; public class Part { public T Value { get; set; } = default!; } }
-        public class Source { public int Id { get; set; } public int? Rank { get; set; } public string Name { get; set; } = ""; public string? Note { get; set; } public Box<int>? Numbers { get; set; } public Box<string?>? Notes { get; set; } public List<int> Ids { get; set; } = []; public List<Product> Products { get; set; } = []; }
+        public class Source { public int Id { get; set; } public Box<int> Count { get; set; } = new(); public int? Rank { get; set; } public string Name { get; set; } = ""; public string? Note { get; set; } public Box<int>? Numbers { get; set; } public Box<string?>? Notes { get; set; } public List<int> Ids { get; set; } = []; public List<Product> Products { get; set; } = []; }
         public class Target { public int Id { get; set; } public int? Rank { get; set; } public string? Name { get; set; } public object? Any { get; set; } public bool Flag { get; set; } public Box<int>? Numbers { get; set; } public Box<string?>? Notes { get; set; } public List<int> Ids { get; set; } = []; }
 
         """;
@@ -551,8 +551,10 @@ public class CompanionCompilationTests
     [Test]
     [Arguments("static T Get<T>(T v, T other) => v ?? other;", "Id = H.Get(s.Id, 5)", "Id = s.Id")]
     [Arguments("static T Get<T>(T v, T other) => v ?? other;", "Rank = H.Get(s.Rank, 5)", "s.Rank ?? ")]
-    [Arguments("static bool IsMissing<T>(T v) => v == null;", "Flag = H.IsMissing(s.Id)", "Flag = false")]
-    [Arguments("static bool IsMissing<T>(T v) => v is not null;", "Flag = H.IsMissing(s.Id)", "Flag = true")]
+    [Arguments("static bool IsMissing<T>(T v) => v == null;", "Flag = H.IsMissing(s.Id)", "Flag = (object)(s.Id) == null")]
+    [Arguments("static bool IsMissing<T>(T v) => v is not null;", "Flag = H.IsMissing(s.Id)", "Flag = ((object)(s.Id) != null)")]
+    [Arguments("static bool HasValue<T>(Box<T> b) => b.Value is not null;", "Flag = H.HasValue(s.Count)", "(object)(s.Count.Value) != null")]
+    [Arguments("static bool HasValue<T>(Box<T> b) => !(b.Value is null);", "Flag = H.HasValue(s.Count)", "(object)(s.Count.Value) == null")]
     [Arguments("static bool IsMissing<T>(T v) => v == null;", "Flag = H.IsMissing(s.Rank)", "s.Rank == null")]
     [Arguments("static string? Text<T>(T v) => v?.ToString();", "Name = H.Text(s.Id)", "s.Id.ToString()")]
     [Arguments("static string? Text<T>(T v) => v?.ToString();", "Name = H.Text(s.Name)", "s.Name")]
@@ -565,6 +567,18 @@ public class CompanionCompilationTests
         await Assert.That(diagnostics).IsEmpty();
         await Assert.That(generated).Contains(expected);
         await Assert.That(generated).DoesNotContain("H.");
+    }
+
+    [Test]
+    public async Task Null_check_of_a_parameter_that_is_never_null_is_constant()
+    {
+        var (generated, diagnostics) = await Generate("""
+            public static class H { public static bool HasValue<T>(T v) => v is not null; }
+            public static partial class M { [Projectable] public static bool Map(int id) => H.HasValue(id); }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("id => true");
     }
 
     [Test]
