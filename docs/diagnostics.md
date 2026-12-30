@@ -64,7 +64,7 @@ These are the diagnostic IDs declared by the current generator in [`DiagnosticDe
 
 ## AM0016
 
-**Null-conditional receiver cannot be safely rewritten · Warning.** With `NullConditionalRewrite.Rewrite`, the default since 0.10.0 for mappings that do not return `bool`, an unstable receiver such as `GetAddress()?.City` could be evaluated twice. Store it in a stable member path in the source model or use a mapping shape with safe evaluation, for example `items.Select(item => item.Name).FirstOrDefault()` instead of `items.FirstOrDefault()?.Name`. `NullConditionalRewrite.Ignore` generates the companion without the null check. The affected expression/adapted companion is omitted.
+**Null-conditional receiver cannot be safely rewritten · Warning.** With `NullConditionalRewrite.Rewrite`, the default since 0.10.0 for mappings that do not return `bool`, an unstable receiver such as `GetAddress()?.City` could be evaluated twice. Member paths and LINQ queries such as `items.FirstOrDefault()?.Name` are supported, but your own methods, indexers and `as` casts are not, including inside the lambdas of a query. Use a member path, or make the method a single expression that AlephMapper can inline. `NullConditionalRewrite.Ignore` generates the companion without the null check. The affected expression/adapted companion is omitted.
 
 ## AM0017
 

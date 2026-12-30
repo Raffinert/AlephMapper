@@ -240,7 +240,7 @@ public static partial class PersonMapper
 
 A database treats a missing value as no match, but a compiled predicate expression throws `NullReferenceException` for a missing `Address`. In memory, call the original method instead.
 
-The null check repeats the receiver, so in a projection a receiver such as `people.FirstOrDefault()?.Name` reports `AM0016` and no expression is generated. Set `NullConditionalRewrite.Rewrite` or `Ignore` to choose the behavior yourself. Before 0.10.0, `Ignore` was the default for everything. See [advanced usage](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md#null-conditional-expressions) for the policies and their limits.
+The null check repeats the receiver. LINQ queries such as `order.Lines.FirstOrDefault()?.Name` are supported, but in a projection a receiver that calls your own method, such as `GetAddress()?.City`, reports `AM0016` and no expression is generated. Set `NullConditionalRewrite.Rewrite` or `Ignore` to choose the behavior yourself. Before 0.10.0, `Ignore` was the default for everything. See [advanced usage](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md#null-conditional-expressions) for the policies and their limits.
 
 ## How it compares
 

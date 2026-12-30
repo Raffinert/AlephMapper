@@ -147,7 +147,7 @@ public static class DiagnosticDescriptors
         "AlephMapper",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "Rewrite repeats the receiver in the null check and non-null branch. Use a stable member-access receiver to preserve C# evaluation semantics.");
+        description: "Rewrite repeats the receiver in the null check and non-null branch. Use a member path or a LINQ query as the receiver to preserve C# evaluation semantics.");
 
     public static readonly DiagnosticDescriptor UnsupportedNullConditionalExpression = new(
         "AM0017",

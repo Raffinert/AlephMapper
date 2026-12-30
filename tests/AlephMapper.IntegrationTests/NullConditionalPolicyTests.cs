@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlephMapper.IntegrationTests;
@@ -7,6 +8,15 @@ public class NullPolicyDto
     public int Id { get; set; }
     public int? DepartmentId { get; set; }
     public NullPolicyDepartmentDto? Department { get; set; }
+}
+
+public class FirstItemDto
+{
+    public int Id { get; set; }
+    public string? City { get; set; }
+    public int? AddressId { get; set; }
+    public NullPolicyDepartmentDto? Address { get; set; }
+    public string? SubordinateDepartment { get; set; }
 }
 
 public class NullPolicyDepartmentDto
@@ -31,6 +41,21 @@ public static partial class NullPolicyMapper
         Id = employee.Id,
         DepartmentId = employee.Department?.Id,
         Department = employee.Department?.ToPolicyDto()
+    };
+
+    public static FirstItemDto MapFirst(Employee employee) => new()
+    {
+        Id = employee.Id,
+        City = employee.Addresses.OrderBy(address => address.Id).FirstOrDefault()?.City,
+        AddressId = employee.Addresses.OrderBy(address => address.Id).FirstOrDefault()?.Id,
+        Address = employee.Addresses.OrderBy(address => address.Id).FirstOrDefault()?.ToAddressDto(),
+        SubordinateDepartment = employee.Subordinates.OrderBy(other => other.Id).FirstOrDefault()?.Department?.Name
+    };
+
+    public static NullPolicyDepartmentDto ToAddressDto(this EmployeeAddress address) => new()
+    {
+        Id = address.Id,
+        Name = address.City
     };
 
     public static NullPolicyDepartmentDto ToPolicyDto(this Department department) => new()
@@ -80,6 +105,57 @@ public class NullConditionalPolicyTests
 
         await Assert.That(result.DepartmentId).IsNull();
         await Assert.That(result.Department).IsNull();
+    }
+
+    [Test]
+    public async Task Projection_of_a_first_item_matches_the_original_method()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync();
+        var id = await AddEmployeeWithoutDepartment(database.Context);
+        var manager = new Employee
+        {
+            FirstName = "First",
+            LastName = "Item",
+            Email = "first@example.test",
+            Addresses =
+            {
+                new EmployeeAddress { Street = "Main", City = "Kyiv", Country = "UA" },
+                new EmployeeAddress { Street = "Second", City = "Lviv", Country = "UA" }
+            },
+            Subordinates =
+            {
+                new Employee
+                {
+                    FirstName = "Sub",
+                    LastName = "Ordinate",
+                    Email = "sub@example.test",
+                    Department = new Department { Name = "First item" }
+                }
+            }
+        };
+        database.Context.Employees.Add(manager);
+        await database.Context.SaveChangesAsync();
+        database.Context.ChangeTracker.Clear();
+        var employees = await database.Context.Employees
+            .Include(employee => employee.Addresses)
+            .Include(employee => employee.Subordinates).ThenInclude(employee => employee.Department)
+            .AsNoTracking()
+            .OrderBy(employee => employee.Id)
+            .ToListAsync();
+
+        var projected = await database.Context.Employees
+            .OrderBy(employee => employee.Id)
+            .Select(NullPolicyMapper.MapFirstExpression())
+            .ToListAsync();
+
+        var expected = JsonSerializer.Serialize(employees.Select(NullPolicyMapper.MapFirst));
+        await Assert.That(JsonSerializer.Serialize(projected)).IsEqualTo(expected);
+        await Assert.That(JsonSerializer.Serialize(employees.Select(NullPolicyMapper.MapFirstExpression().Compile())))
+            .IsEqualTo(expected);
+        await Assert.That(projected.Single(employee => employee.Id == id).Address).IsNull();
+        var first = projected.Single(employee => employee.Id == manager.Id);
+        await Assert.That(first.Address!.Name).IsEqualTo("Kyiv");
+        await Assert.That(first.SubordinateDepartment).IsEqualTo("First item");
     }
 
     private static async Task<int> AddEmployeeWithoutDepartment(ComprehensiveTestDbContext context)

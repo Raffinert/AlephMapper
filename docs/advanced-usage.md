@@ -129,7 +129,16 @@ Null-safe extension mappings can place a conditional at the call site:
 Address = person.Address?.ToDto()
 ```
 
-Unlike an ordinary static method call, this skips invocation for a null receiver. For safe rewriting, the receiver must be a stable member-access path; e.g. `GetAddress()?.ToDto()` can be rejected with `AM0016` to avoid evaluating the receiver more than once. `None` deliberately does not silently inline through an unsupported conditional extension call.
+Unlike an ordinary static method call, this skips invocation for a null receiver. The null check repeats the receiver, so `Rewrite` accepts only receivers that are safe to evaluate twice:
+
+- member paths, such as `person.Address`;
+- LINQ queries from `Enumerable` or `Queryable`, such as `order.Lines.OrderBy(line => line.Id).FirstOrDefault()?.Name`.
+
+Your own methods, indexers and `as` casts are rejected with `AM0016`, for example `GetAddress()?.ToDto()`. The same applies to method calls, indexers and object creation in the lambdas of a LINQ query, unless AlephMapper inlines the method, and to a delegate or method group passed instead of a lambda.
+
+For a simple member, EF Core translates a repeated LINQ query to a single subquery. For a nested object, each selected member already needs its own subquery, and the check adds an `EXISTS`. When a compiled expression runs in memory, the query is evaluated twice.
+
+`None` deliberately does not silently inline through an unsupported conditional extension call.
 
 ## Updating existing objects
 
@@ -204,7 +213,7 @@ Inspect the generated source for inlined helpers, adapted members, null handling
 For every `AMxxxx` ID, default severity, cause, fix, and missing-companion consequence, use the [diagnostic catalog](diagnostics.md). For exact companion signatures, see the [generated API reference](generated-api-reference.md).
 
 - **Missing generated method:** check that the mapper and its enclosing types are `partial`, the method is `static` with a single-expression body, and the attribute placement. For C# 14 extension members, verify Roslyn 5.0+ and the supported member forms (`AM0020`).
-- **Expression missing with `AM0016`:** a receiver such as `items.FirstOrDefault()?.Name` cannot be repeated for a null check. Move the member access into the query, as in `items.Select(item => item.Name).FirstOrDefault()`, or select `NullConditionalRewrite.Ignore`. Mappings that return `bool` use `Ignore` by default and are not affected.
+- **Expression missing with `AM0016`:** a receiver such as `GetAddress()?.City` cannot be repeated for a null check. Use a member path, make the method a single expression that AlephMapper can inline, or select `NullConditionalRewrite.Ignore`. Mappings that return `bool` use `Ignore` by default and are not affected.
 - **EF Core cannot translate a projection:** inspect the generated expression and the provider exception. A generated C# expression tree does not guarantee SQL translation.
 - **Helper was not inlined:** use a supported, visible method with a single-expression body, in a static class or in a type with an AlephMapper attribute; cyclic helper calls are rejected (`AM0002`/`AM0003`).
 - **Null reference after `?.`:** `NullConditionalRewrite.Ignore` removes the null check, and mappings that return `bool` use it by default. Call the original method in memory, or select `Rewrite`.

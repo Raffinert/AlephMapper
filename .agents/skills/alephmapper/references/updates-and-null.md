@@ -46,6 +46,6 @@ Collections are skipped by default. Opt into `[Updatable(CollectionProperties = 
 
 Use `[Projectable(NullConditionalRewrite = NullConditionalRewrite.Ignore)]` at the method or class only when removing the null check is intended. `[Adapt]` has its own setting: with `Auto`, the expression follows the rule above and the generated mapping method uses `Ignore`; any other value applies to both. This setting affects generated expression behavior, not the original handwritten C# method.
 
-For nullable extension mapping, the safe idiom is a stable receiver such as `person.Address?.ToDto()` with `Rewrite`. It is not interchangeable with calling `MapAddress(person.Address)`. A receiver like `GetAddress()?.ToDto()` may be evaluated multiple times by a rewrite; AlephMapper skips unsafe expression generation with `AM0016`.
+For nullable extension mapping, the safe idiom is a stable receiver such as `person.Address?.ToDto()` with `Rewrite`. It is not interchangeable with calling `MapAddress(person.Address)`. LINQ queries such as `order.Lines.FirstOrDefault()?.ToDto()` are also supported; in memory they are evaluated twice. A receiver like `GetAddress()?.ToDto()` may be evaluated multiple times by a rewrite; AlephMapper skips unsafe expression generation with `AM0016`.
 
 Do not introduce `?.` indiscriminately. Inspect generated source and test both null and non-null inputs.

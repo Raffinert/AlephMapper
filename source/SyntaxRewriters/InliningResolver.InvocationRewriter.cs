@@ -26,6 +26,7 @@ internal sealed partial class InliningResolver(
 {
     internal const string InlinedConditionalAnnotation = "AlephMapper.InlinedConditional";
     internal const string InlinedReturnCreationAnnotation = "AlephMapper.InlinedReturnCreation";
+    private const string RepeatableLinqCallAnnotation = "AlephMapper.RepeatableLinqCall";
 
     private readonly Stack<(ISymbol Symbol, ExpressionSyntax Replacement)> _lambdaVariables = new();
     private bool _extensionExpansion;
@@ -208,6 +209,14 @@ internal sealed partial class InliningResolver(
     };
 
     public override SyntaxNode? VisitInvocationExpression(InvocationExpressionSyntax node)
+    {
+        var rewritten = RewriteInvocation(node);
+        return rewritten is InvocationExpressionSyntax call && IsRepeatableLinqCall(node, call)
+            ? call.WithAdditionalAnnotations(new SyntaxAnnotation(RepeatableLinqCallAnnotation))
+            : rewritten;
+    }
+
+    private SyntaxNode? RewriteInvocation(InvocationExpressionSyntax node)
     {
         // Preserve the original constant before qualifying names in the operand.
         // For example, nameof(Int32) must not become the invalid nameof(int).

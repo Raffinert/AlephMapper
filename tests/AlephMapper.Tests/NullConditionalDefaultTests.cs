@@ -13,8 +13,9 @@ public class NullConditionalDefaultTests
         using System.Collections.Generic;
         using System.Linq;
         public class Country { public string? Name { get; set; } public int Code { get; set; } }
-        public class Address { public string? City { get; set; } public int Number { get; set; } public Country? Country { get; set; } }
-        public class Person { public Address? Address { get; set; } public List<Address> Others { get; set; } = new(); }
+        public class Address { public string? City { get; set; } public int Number { get; set; } public Country? Country { get; set; } public List<Address> Nearby { get; set; } = new(); public int GetNumber() => Number; }
+        public class Person { public Address? Address { get; set; } public List<Address> Others { get; set; } = new(); public Address? GetAddress() { return Address; } public List<Address> GetOthers() { return Others; } }
+        public class External { public static System.Func<Address, bool> Filter = a => true; public static bool IsGood(Address address) { return true; } }
         public class WideAddress { public long? Number { get; set; } }
         public class WidePerson { public WideAddress? Address { get; set; } }
         public class Employee { public Address? Address { get; set; } public List<Address> Others { get; set; } = new(); }
@@ -91,7 +92,7 @@ public class NullConditionalDefaultTests
                 [Projectable]
                 [Adapt(typeof(Employee), typeof(EmployeeDto), Name = "MapEmployee",
                     Generate = AdaptGeneration.Map | AdaptGeneration.Expression | AdaptGeneration.Update)]
-                public static PersonDto Map(Person person) => new() { City = person.Others.FirstOrDefault()?.City };
+                public static PersonDto Map(Person person) => new() { City = person.Others[0]?.City };
             }
             """);
 
@@ -109,12 +110,47 @@ public class NullConditionalDefaultTests
             public static partial class Mapper
             {
                 [Adapt(typeof(Employee), typeof(EmployeeDto), Name = "MapEmployee", Generate = AdaptGeneration.Map)]
-                public static PersonDto Map(Person person) => new() { City = person.Others.FirstOrDefault()?.City };
+                public static PersonDto Map(Person person) => new() { City = person.Others[0]?.City };
             }
             """);
 
         await Assert.That(diagnostics).IsEmpty();
         await Assert.That(generated).Contains("MapEmployee(global::Employee person) =>");
+    }
+
+    [Test]
+    [Arguments("person.Others.FirstOrDefault()?.City")]
+    [Arguments("Enumerable.FirstOrDefault(person.Others)?.City")]
+    [Arguments("person.Others.Where(a => a.Number > 5 && a.City != null).OrderBy(a => a.Number).FirstOrDefault()?.City")]
+    [Arguments("person.Others.Where(IsLarge).FirstOrDefault()?.City")]
+    [Arguments("person.Others.FirstOrDefault(a => IsLarge(a))?.City")]
+    [Arguments("person.Others.FirstOrDefault()?.Country?.Name")]
+    [Arguments("person.Address?.Nearby.FirstOrDefault()?.City")]
+    [Arguments("(person.Address?.Nearby.FirstOrDefault())?.City")]
+    [Arguments("First(person.Others)?.City")]
+    public async Task Linq_receiver_is_repeated_in_the_null_check(string value)
+    {
+        var (generated, diagnostics) = await GenerateCity(value);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(Member(generated, "MapExpression")).Contains("!= null");
+    }
+
+    [Test]
+    [Arguments("person.GetAddress()?.City")]
+    [Arguments("person.Others[0]?.City")]
+    [Arguments("person.Others.Where(a => a.GetNumber() > 5).FirstOrDefault()?.City")]
+    [Arguments("person.Others.Where(External.IsGood).FirstOrDefault()?.City")]
+    [Arguments("person.Others.Where(External.Filter).FirstOrDefault()?.City")]
+    [Arguments("person.GetOthers().FirstOrDefault()?.City")]
+    [Arguments("person.Others.Select(a => new Address()).FirstOrDefault()?.City")]
+    [Arguments("person.Others.Select(a => a.Nearby[0]).FirstOrDefault()?.City")]
+    public async Task Receiver_that_can_run_other_code_reports_AM0016(string value)
+    {
+        var (generated, diagnostics) = await GenerateCity(value);
+
+        await Assert.That(diagnostics).Contains("AM0016");
+        await Assert.That(generated).DoesNotContain("MapExpression");
     }
 
     [Test]
@@ -232,6 +268,16 @@ public class NullConditionalDefaultTests
     private static string Member(string generated, string name) =>
         CSharpSyntaxTree.ParseText(generated).GetRoot().DescendantNodes()
             .OfType<MethodDeclarationSyntax>().Single(method => method.Identifier.ValueText == name).ToString();
+
+    private static Task<(string Generated, string[] Diagnostics)> GenerateCity(string value) => Generate($$"""
+        public static partial class Mapper
+        {
+            [Projectable]
+            public static PersonDto Map(Person person) => new() { City = {{value}} };
+            public static bool IsLarge(Address address) => address.Number > 5;
+            public static Address? First(List<Address> addresses) => addresses.FirstOrDefault();
+        }
+        """);
 
     private static async Task<(string Generated, string[] Diagnostics)> Generate(string mapper)
     {

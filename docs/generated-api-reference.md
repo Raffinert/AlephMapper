@@ -41,7 +41,7 @@ The first mapping parameter becomes the lambda parameter; later parameters becom
 
 For representative SQL-shape assertions and their limits, see the [SQLite translation evidence](sqlite-translation-evidence.md).
 
-The generator does not add a universal null-source guard to ordinary mappings or projection factories. If a body dereferences its source, a null source follows that body's C# or expression semantics. For `?.`, the default `Auto` policy uses `Rewrite` in projections, which keeps the null check and requires a stable receiver, and `Ignore` in mappings that return `bool`, which removes the conditional.
+The generator does not add a universal null-source guard to ordinary mappings or projection factories. If a body dereferences its source, a null source follows that body's C# or expression semantics. For `?.`, the default `Auto` policy uses `Rewrite` in projections, which keeps the null check and requires a member path or a LINQ query as the receiver, and `Ignore` in mappings that return `bool`, which removes the conditional.
 
 ## Predicate factory
 

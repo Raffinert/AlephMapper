@@ -205,6 +205,7 @@ internal partial class InliningResolver
             BaseExpressionSyntax => true,
             MemberAccessExpressionSyntax memberAccess => CanSafelyRepeat(memberAccess.Expression),
             MemberBindingExpressionSyntax => true,
+            InvocationExpressionSyntax invocation => invocation.DescendantNodesAndSelf().All(CanRepeatInQuery),
             ParenthesizedExpressionSyntax parenthesized => CanSafelyRepeat(parenthesized.Expression),
             CastExpressionSyntax cast => CanSafelyRepeat(cast.Expression),
             PostfixUnaryExpressionSyntax postfix
@@ -230,6 +231,56 @@ internal partial class InliningResolver
         };
     }
 
+    // Inside a LINQ query, reject only the nodes that can run arbitrary code.
+    private static bool CanRepeatInQuery(SyntaxNode node) => node switch
+    {
+        InvocationExpressionSyntax => node.HasAnnotations(RepeatableLinqCallAnnotation),
+        BaseObjectCreationExpressionSyntax or ElementAccessExpressionSyntax or AssignmentExpressionSyntax => false,
+        _ => !node.IsKind(SyntaxKind.PreIncrementExpression) && !node.IsKind(SyntaxKind.PreDecrementExpression) &&
+             !node.IsKind(SyntaxKind.PostIncrementExpression) && !node.IsKind(SyntaxKind.PostDecrementExpression)
+    };
+
+    /// <summary>
+    /// Returns whether the call is a LINQ operator that gives the same result when it is repeated. The rewritten tree
+    /// has no symbols, so the answer is stored in an annotation while the original call is still available.
+    /// </summary>
+    private bool IsRepeatableLinqCall(InvocationExpressionSyntax original, InvocationExpressionSyntax rewritten)
+    {
+        if (!CanQuerySemanticModel(original) ||
+            model.GetSymbolInfo(original).Symbol is not IMethodSymbol { Name: not "Shuffle" } method ||
+            method.ContainingType is not { Name: "Enumerable" or "Queryable" } type ||
+            type.ContainingNamespace.ToDisplayString() != "System.Linq")
+        {
+            return false;
+        }
+
+        // A method group or a delegate variable hides the code it runs, so only lambdas can be checked.
+        var arguments = original.ArgumentList.Arguments;
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            var isFunction = model.GetTypeInfo(arguments[i].Expression).ConvertedType is { } argumentType &&
+                (argumentType.TypeKind == TypeKind.Delegate ||
+                 argumentType is INamedTypeSymbol { Name: "Expression", IsGenericType: true });
+            if (!isFunction)
+            {
+                continue;
+            }
+
+            var value = rewritten.ArgumentList.Arguments[i].Expression;
+            while (value is ParenthesizedExpressionSyntax parenthesized)
+            {
+                value = parenthesized.Expression;
+            }
+
+            if (value is not LambdaExpressionSyntax)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// Reconstructs member/element/Invocation access off a ConditionalAccess target into normal access.
     /// </summary>
@@ -250,7 +301,7 @@ internal partial class InliningResolver
                 case InvocationExpressionSyntax inv:
                     {
                         var newCallee = Transform(inv.Expression, currentTarget);
-                        return InvocationExpression(newCallee, inv.ArgumentList);
+                        return inv.WithExpression(newCallee);
                     }
 
                 case MemberAccessExpressionSyntax ma:
