@@ -11,7 +11,7 @@ namespace AlephMapper.Tests;
 partial class ValueToReferenceMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="MapToReferenceDestination(global::AlephMapper.Tests.ComplexValueTypeSource)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.ValueToReferenceMapper.MapToReferenceDestination(AlephMapper.Tests.ComplexValueTypeSource)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -62,7 +62,7 @@ partial class ValueToReferenceMapper
         };
 
     /// <summary>
-    /// This is an auto-generated update method for <see cref="MapToReferenceDestination(global::AlephMapper.Tests.ComplexValueTypeSource)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.ValueToReferenceMapper.MapToReferenceDestination(AlephMapper.Tests.ComplexValueTypeSource)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>

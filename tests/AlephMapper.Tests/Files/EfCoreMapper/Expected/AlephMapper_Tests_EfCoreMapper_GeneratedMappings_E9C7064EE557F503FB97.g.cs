@@ -11,7 +11,7 @@ namespace AlephMapper.Tests;
 partial class EfCoreMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetPersonComplex(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.GetPersonComplex(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -53,7 +53,7 @@ partial class EfCoreMapper
         };
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetPersonName(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.GetPersonName(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -64,7 +64,7 @@ partial class EfCoreMapper
         person => person.Name;
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetPersonEmail(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.GetPersonEmail(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -75,7 +75,7 @@ partial class EfCoreMapper
         person => person.Email;
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetPersonAge(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.GetPersonAge(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -88,7 +88,7 @@ partial class EfCoreMapper
             : (int?)null);
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="IsOlderThan30(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.IsOlderThan30(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -101,7 +101,7 @@ partial class EfCoreMapper
             : (int?)null) > 30;
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetBirthPlace(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.GetBirthPlace(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -114,7 +114,7 @@ partial class EfCoreMapper
             : (string)null) ?? "Unknown";
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetBirthAddress(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.GetBirthAddress(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -127,7 +127,7 @@ partial class EfCoreMapper
             : (string)null) ?? "Not specified";
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="HasBirthInfo(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.HasBirthInfo(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -138,7 +138,7 @@ partial class EfCoreMapper
         person => person.BirthInfo != null;
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="IsAdult(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.IsAdult(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -151,7 +151,7 @@ partial class EfCoreMapper
             : (int?)null) >= 18;
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="BornInUkraine(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.BornInUkraine(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -164,7 +164,7 @@ partial class EfCoreMapper
             : (string)null) != null && person.BirthInfo.Address.Contains("Ukraine");
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetAddressCount(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.GetAddressCount(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -175,7 +175,7 @@ partial class EfCoreMapper
         person => person.Addresses.Count;
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetOrderCount(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.GetOrderCount(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -186,7 +186,7 @@ partial class EfCoreMapper
         person => person.Orders.Count;
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="HasActiveAddress(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.HasActiveAddress(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -197,7 +197,7 @@ partial class EfCoreMapper
         person => person.Addresses.Any(a => a.IsActive);
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="HasCompletedOrders(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.HasCompletedOrders(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -208,7 +208,7 @@ partial class EfCoreMapper
         person => person.Orders.Any(o => o.IsCompleted);
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetFirstActiveAddressCity(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.GetFirstActiveAddressCity(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -221,7 +221,7 @@ partial class EfCoreMapper
             : (string)null) ?? "No active address";
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetTotalOrderAmount(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.GetTotalOrderAmount(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -234,7 +234,7 @@ partial class EfCoreMapper
             .Sum(o => o.Amount);
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetLatestOrderNumber(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.GetLatestOrderNumber(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -251,7 +251,7 @@ partial class EfCoreMapper
             : (string)null) ?? "No orders";
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetPersonSummary(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.GetPersonSummary(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -264,7 +264,7 @@ partial class EfCoreMapper
             : person.Name + " (unknown age) from Unknown";
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="LivesInSamePlaceAsBorn(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.LivesInSamePlaceAsBorn(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -278,7 +278,7 @@ partial class EfCoreMapper
             && person.Addresses.Any(a => a.IsActive && a.City == person.BirthInfo.BirthPlace);
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetPersonCategory(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.GetPersonCategory(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -295,7 +295,7 @@ partial class EfCoreMapper
                     : "Senior";
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="IsVipCustomer(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreMapper.IsVipCustomer(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

@@ -11,7 +11,7 @@ namespace AlephMapper.Tests;
 partial class RewriteMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetAddress(global::AlephMapper.Tests.SourceDto)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.RewriteMapper.GetAddress(AlephMapper.Tests.SourceDto)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -24,7 +24,7 @@ partial class RewriteMapper
             : (string)null) ?? "Unknown";
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="HasAddress(global::AlephMapper.Tests.SourceDto)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.RewriteMapper.HasAddress(AlephMapper.Tests.SourceDto)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

@@ -15,10 +15,10 @@ internal sealed partial class InliningResolver
 {
     private SyntaxNode RewriteExtensionCall(InvocationExpressionSyntax node, IMethodSymbol method)
     {
-        if (IsAfterPreservedOperator(node))
+        if (IsAfterPreservedOperator(node, method))
             return node;
         if (!catalog.TryGetValue(method, out var mapping)) return UnsupportedExtension(node, method);
-        if (!TryBindCallArguments(node, method, mapping, out var substitutions, out _))
+        if (!TryBindCallArguments(node, method, mapping, out var substitutions))
             return UnsupportedExtension(node, method);
         return ExpandExtension(node, mapping, substitutions);
     }
@@ -48,8 +48,7 @@ internal sealed partial class InliningResolver
     private SyntaxNode ExpandExtension(SyntaxNode original, MappingAnalysis mapping,
         IReadOnlyDictionary<IParameterSymbol, ExpressionSyntax> substitutions)
     {
-        if (!TryExpandBody(mapping, substitutions, out var body, extensionExpansion: true)) return original;
-        body = PreserveReturnConversion(mapping, body, includeUntyped: true);
+        if (!TryExpandBody(mapping, mapping.MethodSymbol, substitutions, out var body, includeUntyped: true, extensionExpansion: true)) return original;
         return (body is ObjectCreationExpressionSyntax
             ? body
             : ParenthesizedExpression(body)).WithTriviaFrom(original);

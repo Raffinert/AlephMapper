@@ -12,7 +12,7 @@ namespace Tests;
 partial class PersonMapper
 {
     /// <summary>
-    /// This is an auto-generated adapted mapping method for <see cref="MapPerson(global::Tests.Person)"/>.
+    /// This is an auto-generated adapted mapping method for <see cref="M:Tests.PersonMapper.MapPerson(Tests.Person)"/>.
     /// </summary>
     public static global::Tests.EmployeeDto MapEmployee(global::Tests.Employee source) =>
         new global::Tests.EmployeeDto
@@ -23,7 +23,7 @@ partial class PersonMapper
         };
 
     /// <summary>
-    /// This is an auto-generated adapted expression companion for <see cref="MapPerson(global::Tests.Person)"/>.
+    /// This is an auto-generated adapted expression companion for <see cref="M:Tests.PersonMapper.MapPerson(Tests.Person)"/>.
     /// </summary>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::Tests.Employee, global::Tests.EmployeeDto>> MapEmployee() =>
         source => new global::Tests.EmployeeDto

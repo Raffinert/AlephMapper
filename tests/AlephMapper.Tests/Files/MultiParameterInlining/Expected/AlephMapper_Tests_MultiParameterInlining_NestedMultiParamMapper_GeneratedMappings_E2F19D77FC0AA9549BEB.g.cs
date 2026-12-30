@@ -12,7 +12,7 @@ namespace AlephMapper.Tests.MultiParameterInlining;
 partial class NestedMultiParamMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="ToDto(global::AlephMapper.Tests.MultiParameterInlining.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.MultiParameterInlining.NestedMultiParamMapper.ToDto(AlephMapper.Tests.MultiParameterInlining.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

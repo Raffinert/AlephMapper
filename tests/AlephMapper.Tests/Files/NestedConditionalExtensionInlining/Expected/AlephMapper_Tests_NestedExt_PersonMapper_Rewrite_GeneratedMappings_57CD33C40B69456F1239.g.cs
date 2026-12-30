@@ -12,7 +12,7 @@ namespace AlephMapper.Tests;
 partial class NestedExt_PersonMapper_Rewrite
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="ToDto(global::AlephMapper.Tests.NestedExt_Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.NestedExt_PersonMapper_Rewrite.ToDto(AlephMapper.Tests.NestedExt_Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

@@ -12,7 +12,7 @@ namespace AlephMapper.Tests;
 partial class SimpleObjectMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="MapToDto(global::AlephMapper.Tests.SimpleObject)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.SimpleObjectMapper.MapToDto(AlephMapper.Tests.SimpleObject)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

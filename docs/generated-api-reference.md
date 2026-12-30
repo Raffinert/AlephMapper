@@ -8,11 +8,11 @@ Classic mappings are `static` methods in a `partial` class, record, or struct, w
 
 | Attribute | Targets | Default |
 | --- | --- | --- |
-| `[Projectable]` | Class, method, property | `NullConditionalRewrite.Auto`: `Rewrite`, except `Ignore` for member paths with a `bool` result; `Name = "{0}Expression"`, where `{0}` is the name of the mapping |
+| `[Projectable]` | Class, method, property | `NullConditionalRewrite.Auto`: `Rewrite`, except `Ignore` for member paths with a `bool` result; `Name = "{0}Expression"`, where `{0}` or `{Name}` is the name of the mapping, `{1}` or `{Source}` is the source type, and `{2}` or `{Destination}` is the result type |
 | `[Updatable]` | Class, method | `CollectionPropertiesPolicy.Skip` |
 | `[Adapt]` | Method | `Map | Expression`, `NullConditionalRewrite.Auto`: the expression follows the same rule and the mapping method keeps `?.`; `Name` is required for expression generation |
 
-Generated companions are public static members of the containing mapper class. The handwritten method keeps its own declared accessibility and ordinary C# behavior. The generated members carry method type parameters and constraints where supported; `[Adapt]` on a generic mapping method reports [AM0018](diagnostics.md#am0018).
+Generated companions are static members of the containing mapper class. They are `public`, even for a `private` mapping, unless a type in their signature is less accessible. Then they are `internal` if the types allow it, and otherwise have the accessibility of the mapping, or `private` if an adapted type requires it. The handwritten method keeps its own declared accessibility and ordinary C# behavior. The generated members carry method type parameters and constraints where supported; `[Adapt]` on a generic mapping method reports [AM0018](diagnostics.md#am0018).
 
 ## Projection factory
 

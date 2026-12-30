@@ -11,7 +11,7 @@ namespace AlephMapper.Tests;
 partial class AddressLineMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="MapToDto(global::AlephMapper.Tests.AddressLine)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.AddressLineMapper.MapToDto(AlephMapper.Tests.AddressLine)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

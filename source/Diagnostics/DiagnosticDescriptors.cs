@@ -207,6 +207,24 @@ public static class DiagnosticDescriptors
         isEnabledByDefault: true,
         helpLinkUri: DiagnosticDocsUrl + "am0024");
 
+    public static readonly DiagnosticDescriptor UnsupportedMappingMethod = new(
+        "AM0025",
+        "Method cannot be used as a mapping",
+        "Companion generation for '{0}' skipped: {1}",
+        "AlephMapper",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        helpLinkUri: DiagnosticDocsUrl + "am0025");
+
+    public static readonly DiagnosticDescriptor InaccessibleInlinedMember = new(
+        "AM0026",
+        "Inlined code uses an inaccessible member",
+        "Companion generation for '{0}' skipped: the code of an inlined helper uses '{1}', which is not accessible from '{2}'",
+        "AlephMapper",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        helpLinkUri: DiagnosticDocsUrl + "am0026");
+
     public static DiagnosticDescriptor? GetById(string id) => id switch
     {
         "AM0001" => UpdatableValueTypeReturn,
@@ -233,6 +251,8 @@ public static class DiagnosticDescriptors
         "AM0022" => GeneratedMemberConflict,
         "AM0023" => UpdatableNotUpdatableInPlace,
         "AM0024" => InvalidGeneratedName,
+        "AM0025" => UnsupportedMappingMethod,
+        "AM0026" => InaccessibleInlinedMember,
         _ => null
     };
 }

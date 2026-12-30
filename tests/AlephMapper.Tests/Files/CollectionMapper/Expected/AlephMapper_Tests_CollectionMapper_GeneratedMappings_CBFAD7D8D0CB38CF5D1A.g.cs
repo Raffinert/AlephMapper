@@ -12,7 +12,7 @@ namespace AlephMapper.Tests;
 partial class CollectionMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="MapToDestWithCollections(global::AlephMapper.Tests.SourceWithCollections)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.CollectionMapper.MapToDestWithCollections(AlephMapper.Tests.SourceWithCollections)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -35,7 +35,7 @@ partial class CollectionMapper
         };
 
     /// <summary>
-    /// This is an auto-generated update method for <see cref="MapToDestWithCollections(global::AlephMapper.Tests.SourceWithCollections)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.CollectionMapper.MapToDestWithCollections(AlephMapper.Tests.SourceWithCollections)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>
@@ -63,7 +63,7 @@ partial class CollectionMapper
     }
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="MapToDestSimple(global::AlephMapper.Tests.SourceWithCollections)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.CollectionMapper.MapToDestSimple(AlephMapper.Tests.SourceWithCollections)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -83,7 +83,7 @@ partial class CollectionMapper
         };
 
     /// <summary>
-    /// This is an auto-generated update method for <see cref="MapToDestSimple(global::AlephMapper.Tests.SourceWithCollections)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.CollectionMapper.MapToDestSimple(AlephMapper.Tests.SourceWithCollections)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>

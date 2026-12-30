@@ -59,9 +59,15 @@ internal sealed class ProjectableAttribute : Attribute
     public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Auto;
 
     /// <summary>
-    /// Gets or sets the name of the generated expression method, where <c>{0}</c> is the name of the original member.
-    /// Use <c>{0}</c> alone to generate an overload with the same name. A name set on a class must contain <c>{0}</c>.
+    /// Gets or sets the name of the generated expression method. <c>{0}</c> or <c>{Name}</c> is the name of the original
+    /// member, <c>{1}</c> or <c>{Source}</c> is its source type, and <c>{2}</c> or <c>{Destination}</c> is its result type.
+    /// Use <c>{0}</c> alone to generate an overload with the same name. A name set on a class must contain a placeholder.
     /// </summary>
+    /// <remarks>
+    /// The expressions of <c>ToDto(User)</c> and <c>ToDto(Order)</c> have no source parameter, so they need different
+    /// names. <c>{0}{1}Expression</c> or <c>{Name}{Source}Expression</c> generates <c>ToDtoUserExpression()</c> and
+    /// <c>ToDtoOrderExpression()</c>.
+    /// </remarks>
     public string Name { get; set; } = "{0}Expression";
 }
 
@@ -129,7 +135,8 @@ internal sealed class AdaptAttribute : Attribute
 
     /// <summary>
     /// Gets or sets the exact name of the generated methods, which are overloads of each other.
-    /// <c>{0}</c> is replaced with the name of the original method.
+    /// <c>{0}</c> or <c>{Name}</c> is replaced with the name of the original method, <c>{1}</c> or <c>{Source}</c> and
+    /// <c>{2}</c> or <c>{Destination}</c> with the names of the adapted types.
     /// Required when expression generation is requested.
     /// </summary>
     public string Name { get; set; } = string.Empty;

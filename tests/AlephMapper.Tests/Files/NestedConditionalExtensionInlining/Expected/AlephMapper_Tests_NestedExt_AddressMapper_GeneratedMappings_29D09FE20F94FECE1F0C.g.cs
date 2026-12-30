@@ -12,7 +12,7 @@ namespace AlephMapper.Tests;
 partial class NestedExt_AddressMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="ToDto(global::AlephMapper.Tests.NestedExt_Address)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.NestedExt_AddressMapper.ToDto(AlephMapper.Tests.NestedExt_Address)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

@@ -37,8 +37,15 @@ internal static class CompanionDiagnostics
 
         return inliner.CircularReferences.Any()
             ? Diagnostic.Create(circularDescriptor, mapping.MethodSymbol.Locations.FirstOrDefault(), mapping.MethodSymbol.Name)
-            : null;
+            : FindInaccessibleMember(inliner, mapping);
     }
+
+    /// <summary>Finds a member that an inlined helper can use, but the mapper that inlines it cannot.</summary>
+    public static Diagnostic? FindInaccessibleMember(InliningResolver inliner, MappingAnalysis mapping) =>
+        inliner.InaccessibleMembers.FirstOrDefault() is { } member
+            ? Diagnostic.Create(DiagnosticDescriptors.InaccessibleInlinedMember, mapping.MemberSymbol.Locations.FirstOrDefault(),
+                mapping.Name, member.ToDisplayString(), mapping.ContainingType.ToDisplayString())
+            : null;
 
     /// <summary>Finds code that cannot be lowered without changing its behavior.</summary>
     public static Diagnostic? FindLoweringProblem(InliningResolver inliner, MappingAnalysis mapping)

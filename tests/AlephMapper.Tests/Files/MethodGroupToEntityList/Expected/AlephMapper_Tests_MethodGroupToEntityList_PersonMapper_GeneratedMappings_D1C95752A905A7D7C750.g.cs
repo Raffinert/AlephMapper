@@ -13,7 +13,7 @@ namespace AlephMapper.Tests.MethodGroupToEntityList;
 partial class PersonMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="ToEntity(global::AlephMapper.Tests.MethodGroupToEntityList.PersonDto)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.MethodGroupToEntityList.PersonMapper.ToEntity(AlephMapper.Tests.MethodGroupToEntityList.PersonDto)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

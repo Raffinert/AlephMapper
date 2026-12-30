@@ -12,7 +12,7 @@ namespace Tests;
 partial class NullableEnabledMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetName(global::Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:Tests.NullableEnabledMapper.GetName(Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

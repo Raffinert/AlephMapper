@@ -28,7 +28,8 @@ internal partial class InliningResolver
     {
         var canQueryModel = CanQuerySemanticModel(node);
         var receiverType = canQueryModel ? GetActualType(node.Expression) : null;
-        if (options.NullPolicy == NullConditionalRewrite.None && !NullConditionalAnalyzer.IsNeverNull(receiverType))
+        var requiresExpansion = canQueryModel && !NullConditionalAnalyzer.IsNeverNull(receiverType) && CallsInaccessibleHelper(node);
+        if (options.NullPolicy == NullConditionalRewrite.None && !NullConditionalAnalyzer.IsNeverNull(receiverType) && !requiresExpansion)
         {
             return VisitUnsupportedConditionalAccess(node);
         }
@@ -38,7 +39,9 @@ internal partial class InliningResolver
             return base.VisitConditionalAccessExpression(node);
         }
 
-        var lowering = NullConditionalAnalyzer.ChooseLowering(node, receiverType, model, catalog, options, CurrentTarget);
+        var lowering = requiresExpansion
+            ? NullConditionalLowering.NullCheck
+            : NullConditionalAnalyzer.ChooseLowering(node, receiverType, model, catalog, options, CurrentTarget);
         var receiver = (ExpressionSyntax)Visit(node.Expression)!;
         if (lowering == NullConditionalLowering.Preserve)
         {
@@ -47,7 +50,7 @@ internal partial class InliningResolver
 
         if (lowering == NullConditionalLowering.NullCheck && !NullConditionalAnalyzer.CanSafelyRepeat(receiver))
         {
-            if (CurrentTarget == GenerationTarget.Method && options.NullPolicy == NullConditionalRewrite.Auto)
+            if (requiresExpansion || CurrentTarget == GenerationTarget.Method && options.NullPolicy == NullConditionalRewrite.Auto)
             {
                 // An ordinary method can keep the receiver in a variable instead of repeating it.
                 var variable = Identifier("__amReceiver" + _context.ReceiverVariableCount++);
@@ -63,9 +66,14 @@ internal partial class InliningResolver
             _context.UnsafeConditionalReceivers.Add(new UnsafeConditionalReceiverInfo(node.Expression));
         }
 
-        var value = NullConditionalAnalyzer.IsNullableValueType(receiverType)
-            ? MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, receiver.WithoutTrivia(), IdentifierName("Value"))
+        var checkedReceiver = lowering == NullConditionalLowering.NullCheck && options.NullablePolicy.WarningsEnabled &&
+                              !NullConditionalAnalyzer.HasTrackedNullState(receiver)
+            ? PostfixUnaryExpression(SyntaxKind.SuppressNullableWarningExpression, receiver.WithoutTrailingTrivia())
+                .WithTrailingTrivia(receiver.GetTrailingTrivia())
             : receiver;
+        var value = NullConditionalAnalyzer.IsNullableValueType(receiverType)
+            ? MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, checkedReceiver.WithoutTrivia(), IdentifierName("Value"))
+            : checkedReceiver;
         var access = VisitWhenNotNull(node, value);
         if (lowering == NullConditionalLowering.Remove)
         {
@@ -94,21 +102,30 @@ internal partial class InliningResolver
             _context.UnsupportedNullConditionals.Add(new UnsupportedNullConditionalInfo(node));
         }
 
-        _conditionalAccessExpressionsStack.Push(node.Expression);
-        try
-        {
-            var rewritten = (ExpressionSyntax)base.VisitConditionalAccessExpression(node)!;
-            return rewritten.GetAnnotatedNodes(InlinedConditionalAnnotation).FirstOrDefault() as ExpressionSyntax ?? rewritten;
-        }
-        finally
-        {
-            _conditionalAccessExpressionsStack.Pop();
-        }
+        return node.WithExpression((ExpressionSyntax)Visit(node.Expression)!).WithWhenNotNull(VisitWhenNotNull(node, null));
     }
 
-    /// <summary>Returns whether the call follows a <c>?.</c> that <see cref="NullConditionalRewrite.None"/> preserves.</summary>
-    private bool IsAfterPreservedOperator(InvocationExpressionSyntax node) =>
+    /// <summary>
+    /// Returns whether a helper is called after <c>?.</c> in an update method, but only its own class can call it. The
+    /// operator cannot be preserved then, because the body of the helper has to replace the call.
+    /// </summary>
+    private bool CallsInaccessibleHelper(ConditionalAccessExpressionSyntax node) =>
+        options is { Target: GenerationTarget.Update, NullPolicy: NullConditionalRewrite.None } && _context.CallStack.Count > 0 &&
+        node.WhenNotNull.DescendantNodesAndSelf(static child => child is not BaseArgumentListSyntax).Any(child =>
+            child is MemberBindingExpressionSyntax or MemberAccessExpressionSyntax &&
+            model.GetSymbolInfo(child).Symbol is { } member && !IsAccessibleFromOutput(member) &&
+            (member is IMethodSymbol method
+                ? catalog.TryGetValue(method, out _)
+                : member is IPropertySymbol property && RoslynCompatibility.IsExtensionType(property.ContainingType) &&
+                  catalog.TryGetProperty(property, out _)));
+
+    /// <summary>
+    /// Returns whether the call is an operand of a <c>?.</c> that <see cref="NullConditionalRewrite.None"/> preserves. A
+    /// call that is not possible in the generated code is always replaced with the body of the helper.
+    /// </summary>
+    private bool IsAfterPreservedOperator(InvocationExpressionSyntax node, IMethodSymbol method) =>
         options.NullPolicy == NullConditionalRewrite.None &&
+        IsAccessibleFromOutput(method) &&
         node.Parent is ConditionalAccessExpressionSyntax conditional &&
         !(CanQuerySemanticModel(conditional) && NullConditionalAnalyzer.IsNeverNull(GetActualType(conditional.Expression)));
 
@@ -138,7 +155,7 @@ internal partial class InliningResolver
         if ((typeInfo.ConvertedType ?? typeInfo.Type) is { } convertedType)
         {
             nullBranch = CastExpression(
-                ParseTypeName(TypeDisplay.ForSymbol(convertedType, NullableAnnotation.Annotated, options.NullablePolicy)),
+                ParseTypeName(TypeName(convertedType, NullableAnnotation.Annotated)),
                 nullBranch);
         }
 
@@ -203,7 +220,7 @@ internal partial class InliningResolver
 
         var operand = access.WithoutTrivia();
         return CastExpression(
-            ParseTypeName(TypeDisplay.ForSymbol(type, NullableAnnotation.Annotated, options.NullablePolicy)),
+            ParseTypeName(TypeName(type, NullableAnnotation.Annotated)),
             operand is MemberAccessExpressionSyntax or InvocationExpressionSyntax or ElementAccessExpressionSyntax
                 ? operand
                 : ParenthesizedExpression(operand));
@@ -254,21 +271,24 @@ internal partial class InliningResolver
 
     public override SyntaxNode? VisitMemberBindingExpression(MemberBindingExpressionSyntax node)
     {
-        if (options.NullPolicy == NullConditionalRewrite.None || _conditionalAccessExpressionsStack.Count == 0 ||
+        var member = CanQuerySemanticModel(node) ? model.GetSymbolInfo(node).Symbol : null;
+        if (_conditionalAccessExpressionsStack.Count == 0 ||
             _conditionalAccessExpressionsStack.Peek() is not { } targetExpression)
         {
+            ReportInaccessible(member);
             return base.VisitMemberBindingExpression(node);
         }
 
-        if (CanQuerySemanticModel(node) && model.GetSymbolInfo(node).Symbol is IPropertySymbol property && RoslynCompatibility.IsExtensionType(property.ContainingType))
+        if (member is IPropertySymbol property && RoslynCompatibility.IsExtensionType(property.ContainingType))
             return RewriteExtensionProperty(node, property, targetExpression, receiverAlreadyVisited: true);
+        ReportInaccessible(member);
         var memberAccess = MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, targetExpression, node.Name);
         return memberAccess.WithTriviaFrom(node);
     }
 
     public override SyntaxNode? VisitElementBindingExpression(ElementBindingExpressionSyntax node)
     {
-        if (options.NullPolicy == NullConditionalRewrite.None || _conditionalAccessExpressionsStack.Count == 0 ||
+        if (_conditionalAccessExpressionsStack.Count == 0 ||
             _conditionalAccessExpressionsStack.Peek() is not { } targetExpression)
         {
             return base.VisitElementBindingExpression(node);

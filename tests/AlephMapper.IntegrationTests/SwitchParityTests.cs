@@ -92,6 +92,25 @@ public class SwitchParityTests
     }
 
     [Test]
+    public async Task Is_constant_matches_original()
+    {
+        foreach (DayOfWeek? day in new DayOfWeek?[] { null, DayOfWeek.Monday, DayOfWeek.Friday })
+        {
+            await Assert.That(SwitchParityMapper.IsMondayExpression().Compile()(day)).IsEqualTo(SwitchParityMapper.IsMonday(day));
+        }
+    }
+
+    [Test]
+    public async Task Is_constant_executes_in_SQLite()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync();
+        var projects = await database.Context.Projects.OrderBy(p => p.Id).ToListAsync();
+        var actual = await database.Context.Projects.OrderBy(p => p.Id).Select(SwitchParityMapper.IsInProgressExpression()).ToListAsync();
+        await Assert.That(actual.Distinct()).Count().IsEqualTo(2);
+        await Assert.That(actual.SequenceEqual(projects.Select(SwitchParityMapper.IsInProgress))).IsTrue();
+    }
+
+    [Test]
     public async Task Property_pattern_executes_in_SQLite()
     {
         await using var database = await SqliteTestDatabase.CreateAsync();
@@ -124,6 +143,8 @@ public static partial class SwitchParityMapper
     [Projectable] public static int Decimal(decimal? x) => x switch { null => -1, 1m => 1, >= 2m => 2, _ => 0 };
     [Projectable] public static int Char(char? x) => x switch { null => -1, 'a' => 1, _ => 0 };
     [Projectable] public static int Enum(DayOfWeek? x) => x switch { null => -1, DayOfWeek.Monday => 1, _ => 0 };
+    [Projectable] public static bool IsMonday(DayOfWeek? x) => x is DayOfWeek.Monday;
+    [Projectable] public static bool IsInProgress(Project x) => x.Status is ProjectStatus.InProgress;
     [Projectable] public static int NullablePoint(SwitchValuePoint? value) => value switch { { X: > 0 } => 1, _ => 0 };
     [Projectable] public static int IsGuard(SwitchNode? value) => value switch
         { {} when value is { Name: not null } => 1, _ => 0 };

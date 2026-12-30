@@ -88,7 +88,7 @@ These are the diagnostic IDs declared by the current generator in [`DiagnosticDe
 
 ## AM0022
 
-**Generated companion conflicts with another member · Warning.** A requested classic projection/update signature already exists, such as a handwritten `MapExpression()` beside `[Projectable] Map(...)`. Rename the existing method or mapping, or set `Name` in `[Projectable]`, so each signature is unique. The conflicting companion is omitted.
+**Generated companion conflicts with another member · Warning.** A requested classic projection/update signature already exists, such as a handwritten `MapExpression()` beside `[Projectable] Map(...)`, or the expression of another overload: `ToDto(Person)` and `ToDto(Order)` both need `ToDtoExpression()`. For overloads, set `[Projectable(Name = "{Name}{Source}Expression")]` on the class to add the source type to each name (see [expression names](advanced-usage.md#expression-names)). Otherwise, rename the existing method or mapping, or set another `Name`, so each signature is unique. The conflicting companion is omitted.
 
 ## AM0023
 
@@ -96,8 +96,16 @@ These are the diagnostic IDs declared by the current generator in [`DiagnosticDe
 
 ## AM0024
 
-**Generated member name is not valid · Error.** The `Name` in `[Projectable]` or `[Adapt]`, after `{0}` is replaced with the name of the mapping, is not a C# identifier, is a keyword, or is the name of the containing type. A mistake in the placeholder, such as `{1}Projection`, is reported too. The companion is omitted.
+**Generated member name is not valid · Error.** The `Name` in `[Projectable]` or `[Adapt]`, after its [placeholders](advanced-usage.md#expression-names) are replaced with the names of the mapping and its types, is not a C# identifier, is a keyword, or is the name of the containing type. A mistake in the placeholder, such as `{3}Projection`, is reported too. The companion is omitted.
 
-It is also reported when the `Name` in `[Projectable]` on a class does not contain `{0}`, because every mapping would get the same name. The expressions then keep their default names.
+It is also reported when the `Name` in `[Projectable]` on a class contains no placeholder, because every mapping would get the same name. The expressions then keep their default names.
+
+## AM0025
+
+**Method cannot be used as a mapping · Warning.** `[Projectable]`, `[Updatable]` or `[Adapt]` marks a static method that has no source parameter, is `async`, or is not a single expression, for example `{ var dto = new PersonDto(); return dto; }` or an early `if (person == null) return null;`. Write the body as `=> expression` or `{ return expression; }`, for example `person == null ? null : new PersonDto { ... }`. Load the data of an `async` method first and map it with a separate method. No companions are generated for the method; other mappings are not affected. An attribute on the class skips such methods without this warning, because a mapper can contain ordinary methods too.
+
+## AM0026
+
+**Inlined code uses an inaccessible member · Warning.** The mapping calls a helper of another class, and the body of that helper uses something that only its own class can access, for example a `private static readonly` field, a `private set` property, or a `private` method that is not a single expression. The generated code is part of the mapper, so it cannot use that member, and the companion is skipped. Make the member `internal`, or move the helper into the mapper. Private helpers with a single-expression body and private constants do not cause this warning, because their body or value is written into the generated code.
 
 The source of truth for diagnostic IDs is the descriptor declaration plus [analyzer release tracking](../source/AnalyzerReleases.Unshipped.md). For API shapes and troubleshooting, see the [generated API reference](generated-api-reference.md) and [advanced usage](advanced-usage.md#troubleshooting).

@@ -1,7 +1,6 @@
 #nullable enable
 
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
 using AlephMapper.Helpers;
 using Microsoft.CodeAnalysis;
@@ -13,41 +12,55 @@ namespace AlephMapper.SyntaxRewriters;
 
 /// <summary>
 /// Rewrites named arguments of constructor, method, delegate, and indexer calls that remain in a generated
-/// expression into positional arguments. Update methods are ordinary C# and keep the original arguments.
+/// expression into positional arguments, and adds the omitted optional arguments that an expression tree requires
+/// before C# 14. Update methods are ordinary C# and keep the original arguments.
 /// </summary>
 internal sealed partial class InliningResolver
 {
     public override SyntaxNode? VisitArgumentList(ArgumentListSyntax node)
     {
         var rewritten = (ArgumentListSyntax)base.VisitArgumentList(node)!;
-        return rewritten.WithArguments(RemoveArgumentNames(node, rewritten.Arguments));
+        return rewritten.WithArguments(MakeArgumentsExplicit(node.Parent, node.Arguments, rewritten.Arguments));
     }
 
     public override SyntaxNode? VisitBracketedArgumentList(BracketedArgumentListSyntax node)
     {
         var rewritten = (BracketedArgumentListSyntax)base.VisitBracketedArgumentList(node)!;
-        return rewritten.WithArguments(RemoveArgumentNames(node, rewritten.Arguments));
+        return rewritten.WithArguments(MakeArgumentsExplicit(node.Parent, node.Arguments, rewritten.Arguments));
     }
 
-    private SeparatedSyntaxList<ArgumentSyntax> RemoveArgumentNames(BaseArgumentListSyntax node,
-        SeparatedSyntaxList<ArgumentSyntax> rewritten)
+    /// <summary>Adds the omitted arguments of <c>new T { ... }</c>, which has no argument list to visit.</summary>
+    private ObjectCreationExpressionSyntax AddOmittedArguments(ExpressionSyntax original, ObjectCreationExpressionSyntax rewritten)
     {
+        var arguments = MakeArgumentsExplicit(original, default, default);
+        return arguments.Count == 0
+            ? rewritten
+            : rewritten.WithType(rewritten.Type.WithoutTrailingTrivia())
+                .WithArgumentList(ArgumentList(arguments).WithTrailingTrivia(rewritten.Type.GetTrailingTrivia()));
+    }
+
+    /// <summary>C# 14 allows expression trees to omit optional arguments. Earlier versions report CS0854.</summary>
+    private bool RequiresOptionalArguments =>
+        CurrentTarget == GenerationTarget.Expression &&
+        model.SyntaxTree.Options is CSharpParseOptions { LanguageVersion: < (LanguageVersion)1400 };
+
+    private SeparatedSyntaxList<ArgumentSyntax> MakeArgumentsExplicit(SyntaxNode? parent,
+        SeparatedSyntaxList<ArgumentSyntax> source, SeparatedSyntaxList<ArgumentSyntax> rewritten)
+    {
+        var hasNames = source.Any(argument => argument.NameColon is not null);
         if (options.Target == GenerationTarget.Update ||
-            !node.Arguments.Any(argument => argument.NameColon is not null) ||
-            node.Parent is not ExpressionSyntax call ||
+            !hasNames && !RequiresOptionalArguments ||
+            parent is not ExpressionSyntax call ||
             !CanQuerySemanticModel(call))
             return rewritten;
 
         var symbol = model.GetSymbolInfo(call).Symbol;
-        var parameters = symbol switch
-        {
-            IMethodSymbol method => method.Parameters,
-            IPropertySymbol property => property.Parameters,
-            _ => ImmutableArray<IParameterSymbol>.Empty
-        };
-        if (parameters.IsEmpty ||
-            !PositionalArguments.TryCreate(rewritten.ToArray(), parameters, options.NullablePolicy, out var positional) ||
-            !PositionalArguments.TryCreate(node.Arguments.ToArray(), parameters, options.NullablePolicy, out var original))
+        var parameters = GetParameters(symbol);
+        var omitsArguments = source.Count < parameters.Count(parameter => !parameter.IsParams);
+        if (!hasNames && !omitsArguments ||
+            parameters.IsEmpty ||
+            !PositionalArguments.TryCreate(rewritten.ToArray(), GetActualParameters(symbol), options.NullablePolicy, out var positional) ||
+            !PositionalArguments.TryCreate(source.ToArray(), parameters, options.NullablePolicy, out var original))
             return rewritten;
 
         var pinTypes = SelectsAnotherOverload(call, symbol!, original.Select(binding => binding.Argument));

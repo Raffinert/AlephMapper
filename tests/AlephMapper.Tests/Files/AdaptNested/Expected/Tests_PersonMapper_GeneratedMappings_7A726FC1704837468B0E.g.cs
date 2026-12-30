@@ -12,7 +12,7 @@ namespace Tests;
 partial class PersonMapper
 {
     /// <summary>
-    /// This is an auto-generated adapted mapping method for <see cref="MapPerson(global::Tests.Person, bool)"/>.
+    /// This is an auto-generated adapted mapping method for <see cref="M:Tests.PersonMapper.MapPerson(Tests.Person,System.Boolean)"/>.
     /// </summary>
     public static global::Tests.EmployeeDto MapEmployee(global::Tests.Employee source, bool includeEmail) =>
         includeEmail
@@ -30,7 +30,7 @@ partial class PersonMapper
             };
 
     /// <summary>
-    /// This is an auto-generated adapted expression companion for <see cref="MapPerson(global::Tests.Person, bool)"/>.
+    /// This is an auto-generated adapted expression companion for <see cref="M:Tests.PersonMapper.MapPerson(Tests.Person,System.Boolean)"/>.
     /// </summary>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::Tests.Employee, global::Tests.EmployeeDto>> MapEmployee(bool includeEmail) =>
         source => includeEmail
@@ -48,7 +48,7 @@ partial class PersonMapper
             };
 
     /// <summary>
-    /// This is an auto-generated adapted expression companion for <see cref="MapPersonWithDetail(global::Tests.PersonWithDetail, string)"/>.
+    /// This is an auto-generated adapted expression companion for <see cref="M:Tests.PersonMapper.MapPersonWithDetail(Tests.PersonWithDetail,System.String)"/>.
     /// </summary>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::Tests.EmployeeWithDetail, global::Tests.EmployeeWithDetailDto>> MapEmployeeWithDetail(string userLanguageCode) =>
         source => new global::Tests.EmployeeWithDetailDto

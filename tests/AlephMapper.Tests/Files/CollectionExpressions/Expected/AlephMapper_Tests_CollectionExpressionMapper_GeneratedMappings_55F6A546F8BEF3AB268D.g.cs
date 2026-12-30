@@ -11,7 +11,7 @@ namespace AlephMapper.Tests;
 partial class CollectionExpressionMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="ToChildDto(global::AlephMapper.Tests.CollectionExpressionChild)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.CollectionExpressionMapper.ToChildDto(AlephMapper.Tests.CollectionExpressionChild)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -25,7 +25,7 @@ partial class CollectionExpressionMapper
         };
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="Map(global::AlephMapper.Tests.CollectionExpressionSource)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.CollectionExpressionMapper.Map(AlephMapper.Tests.CollectionExpressionSource)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

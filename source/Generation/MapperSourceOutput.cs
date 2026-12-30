@@ -53,7 +53,7 @@ internal static class MapperSourceOutput
             }
 
             var mappings = CreateMapperAnalyses(compilation, mapperType, cancellationToken);
-            if (mappings.Count == 0 && !GetAnnotatedInstanceMethods(mapperType).Any() && !mapperType.GetTypeMembers().Any(RoslynCompatibility.IsExtensionType))
+            if (mappings.Count == 0 && !GetAnnotatedMethods(mapperType).Any() && !mapperType.GetTypeMembers().Any(RoslynCompatibility.IsExtensionType))
             {
                 return MapperGenerationResult.Empty;
             }
@@ -268,9 +268,10 @@ internal static class MapperSourceOutput
             attributeKind);
     }
 
-    private static IEnumerable<IMethodSymbol> GetAnnotatedInstanceMethods(INamedTypeSymbol mapperType) =>
+    // The compiler copies extension block members to the mapper as implicit methods. They are validated separately.
+    private static IEnumerable<IMethodSymbol> GetAnnotatedMethods(INamedTypeSymbol mapperType) =>
         mapperType.GetMembers().OfType<IMethodSymbol>()
-            .Where(static method => !method.IsStatic && MappingAnalysisFactory.HasMappingAttribute(method));
+            .Where(static method => !method.IsImplicitlyDeclared && MappingAnalysisFactory.HasMappingAttribute(method));
 
     private static MapperGenerationResult GenerateMapper(
         INamedTypeSymbol mapperType,
@@ -279,10 +280,18 @@ internal static class MapperSourceOutput
         CancellationToken cancellationToken)
     {
         var context = new MapperGenerationContext(mapperType, catalog);
-        foreach (var method in GetAnnotatedInstanceMethods(mapperType))
+        foreach (var method in GetAnnotatedMethods(mapperType))
         {
-            context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.InvalidMapperDeclaration,
-                method.Locations.FirstOrDefault(), method.Name, MapperDeclarationValidator.RequiredStaticMethod));
+            if (!method.IsStatic)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.InvalidMapperDeclaration,
+                    method.Locations.FirstOrDefault(), method.Name, MapperDeclarationValidator.RequiredStaticMethod));
+            }
+            else if (MappingAnalysisFactory.UnsupportedMethodReason(method, cancellationToken) is { } reason)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.UnsupportedMappingMethod,
+                    method.Locations.FirstOrDefault(), method.Name, reason));
+            }
         }
         foreach (var extensionType in mapperType.GetTypeMembers().Where(RoslynCompatibility.IsExtensionType))
         foreach (var member in extensionType.GetMembers().Where(s => s is IPropertySymbol || s is IMethodSymbol { MethodKind: MethodKind.Ordinary }))
@@ -302,7 +311,7 @@ internal static class MapperSourceOutput
         {
             context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.InvalidGeneratedName,
                 mapperType.Locations.FirstOrDefault(), mapperType.Name,
-                $"'{typeName}' would name every mapping of the type, so it must contain {{0}}, which is the name of the mapping"));
+                $"'{typeName}' would name every mapping of the type, so it must contain {{0}}, {{1}} or {{2}}, or their named forms {{Name}}, {{Source}} or {{Destination}}"));
         }
 
         var conflictingProjections = new HashSet<MethodSignature>(mappings.Where(m => m.IsProjectable)
@@ -329,7 +338,7 @@ internal static class MapperSourceOutput
             UpdatableMemberEmitter.Emit(details, context);
         }
 
-        if (context.Members.Length == 0 && (!mapperType.IsStatic || mapperType.GetTypeMembers().Any(RoslynCompatibility.IsExtensionType)))
+        if (context.Members.Length == 0 && (mappings.Count == 0 || !mapperType.IsStatic || mapperType.GetTypeMembers().Any(RoslynCompatibility.IsExtensionType)))
             return new MapperGenerationResult(null, null, context.GetDiagnostics());
         var generatedFile = MapperFileEmitter.Render(context);
         return new MapperGenerationResult(generatedFile.HintName, generatedFile.Source, context.GetDiagnostics());

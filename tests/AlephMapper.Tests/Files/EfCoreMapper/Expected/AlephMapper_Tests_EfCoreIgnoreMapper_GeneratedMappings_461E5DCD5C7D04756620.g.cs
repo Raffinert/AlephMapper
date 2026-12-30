@@ -11,7 +11,7 @@ namespace AlephMapper.Tests;
 partial class EfCoreIgnoreMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetPersonName(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreIgnoreMapper.GetPersonName(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -22,7 +22,7 @@ partial class EfCoreIgnoreMapper
         person => person.Name;
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetPersonEmail(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreIgnoreMapper.GetPersonEmail(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -33,7 +33,7 @@ partial class EfCoreIgnoreMapper
         person => person.Email;
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetPersonAge(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreIgnoreMapper.GetPersonAge(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -44,7 +44,7 @@ partial class EfCoreIgnoreMapper
         person => person.BirthInfo.Age;
 
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetBirthPlace(global::AlephMapper.Tests.Person)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.EfCoreIgnoreMapper.GetBirthPlace(AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

@@ -583,7 +583,9 @@ public class SemanticSafetyGeneratorTests
         await Assert.That(DiagnosticDescriptors.GetById("AM0022")).IsEqualTo(DiagnosticDescriptors.GeneratedMemberConflict);
         await Assert.That(DiagnosticDescriptors.GetById("AM0023")).IsEqualTo(DiagnosticDescriptors.UpdatableNotUpdatableInPlace);
         await Assert.That(DiagnosticDescriptors.GetById("AM0024")).IsEqualTo(DiagnosticDescriptors.InvalidGeneratedName);
-        await Assert.That(DiagnosticDescriptors.GetById("AM0025")).IsNull();
+        await Assert.That(DiagnosticDescriptors.GetById("AM0025")).IsEqualTo(DiagnosticDescriptors.UnsupportedMappingMethod);
+        await Assert.That(DiagnosticDescriptors.GetById("AM0026")).IsNotNull();
+        await Assert.That(DiagnosticDescriptors.GetById("AM0027")).IsNull();
     }
 
     private static async Task<GeneratorRunResult> Generate(string source) =>

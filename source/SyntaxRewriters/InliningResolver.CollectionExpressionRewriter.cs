@@ -28,11 +28,21 @@ internal sealed partial class InliningResolver
 
     public override SyntaxNode? VisitBinaryExpression(BinaryExpressionSyntax node)
     {
+        if (RewriteNullTestOfTypeParameter(node) is { } nullTest)
+        {
+            return nullTest;
+        }
+
+        if (options.Target != GenerationTarget.Update && TryLowerIsConstant(node, out var comparison))
+        {
+            return comparison;
+        }
+
         if (!node.OperatorToken.IsKind(SyntaxKind.QuestionQuestionToken))
         {
             var rewritten = (BinaryExpressionSyntax?)base.VisitBinaryExpression(node);
             return node.IsKind(SyntaxKind.AsExpression) && rewritten != null
-                ? rewritten.WithRight(GetFullyQualifiedTypeSyntax((TypeSyntax)node.Right, (TypeSyntax)rewritten.Right))
+                ? rewritten.WithRight(GetFullyQualifiedTypeSyntax((TypeSyntax)node.Right, (TypeSyntax)rewritten.Right, allowNullable: false))
                 : rewritten;
         }
 
@@ -275,7 +285,7 @@ internal sealed partial class InliningResolver
             CreateArgumentList(arguments));
 
     private string ElementTypeName(ITypeSymbol elementType) =>
-        TypeDisplay.ForSymbol(elementType, elementType.NullableAnnotation, options.NullablePolicy);
+        TypeName(elementType);
 
     private TypeSyntax ElementTypeSyntax(ITypeSymbol elementType) => ParseTypeName(ElementTypeName(elementType));
 
@@ -283,7 +293,7 @@ internal sealed partial class InliningResolver
         ParseTypeName($"global::System.Collections.Generic.List<{ElementTypeName(elementType)}>").WithLeadingTrivia(Space);
 
     private TypeSyntax TargetTypeSyntax(ITypeSymbol targetType) =>
-        ParseTypeName(TypeDisplay.ForSymbol(targetType, NullableAnnotation.NotAnnotated, options.NullablePolicy)).WithLeadingTrivia(Space);
+        ParseTypeName(TypeName(targetType, NullableAnnotation.NotAnnotated)).WithLeadingTrivia(Space);
 }
 
 #nullable restore

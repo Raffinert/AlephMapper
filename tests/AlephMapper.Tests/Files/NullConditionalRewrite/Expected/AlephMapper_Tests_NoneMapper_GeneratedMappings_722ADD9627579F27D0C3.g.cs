@@ -11,7 +11,7 @@ namespace AlephMapper.Tests;
 partial class NoneMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="GetName(global::AlephMapper.Tests.SourceDto)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.NoneMapper.GetName(AlephMapper.Tests.SourceDto)"/>.
     /// </summary>
     /// <remarks>
     /// <para>

@@ -11,7 +11,7 @@ namespace AlephMapper.Tests;
 partial class ConditionalPatternMapper
 {
     /// <summary>
-    /// This is an auto-generated update method for <see cref="BothSidesObjects(global::AlephMapper.Tests.SourceModel)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.ConditionalPatternMapper.BothSidesObjects(AlephMapper.Tests.SourceModel)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>
@@ -40,7 +40,7 @@ partial class ConditionalPatternMapper
     }
 
     /// <summary>
-    /// This is an auto-generated update method for <see cref="ObjectThenNull(global::AlephMapper.Tests.SourceModel)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.ConditionalPatternMapper.ObjectThenNull(AlephMapper.Tests.SourceModel)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>
@@ -66,7 +66,7 @@ partial class ConditionalPatternMapper
     }
 
     /// <summary>
-    /// This is an auto-generated update method for <see cref="NullThenObject(global::AlephMapper.Tests.SourceModel)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.ConditionalPatternMapper.NullThenObject(AlephMapper.Tests.SourceModel)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>
@@ -92,7 +92,7 @@ partial class ConditionalPatternMapper
     }
 
     /// <summary>
-    /// This is an auto-generated update method for <see cref="NestedBothSides(global::AlephMapper.Tests.SourceModel)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.ConditionalPatternMapper.NestedBothSides(AlephMapper.Tests.SourceModel)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>
@@ -121,7 +121,7 @@ partial class ConditionalPatternMapper
     }
 
     /// <summary>
-    /// This is an auto-generated update method for <see cref="ObjectThenThrow(global::AlephMapper.Tests.SourceModel)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.ConditionalPatternMapper.ObjectThenThrow(AlephMapper.Tests.SourceModel)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>
@@ -147,7 +147,7 @@ partial class ConditionalPatternMapper
     }
 
     /// <summary>
-    /// This is an auto-generated update method for <see cref="ThrowThenObject(global::AlephMapper.Tests.SourceModel)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.ConditionalPatternMapper.ThrowThenObject(AlephMapper.Tests.SourceModel)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>

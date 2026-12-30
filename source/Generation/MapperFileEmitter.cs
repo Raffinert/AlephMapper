@@ -35,6 +35,11 @@ internal static class MapperFileEmitter
             // A base type may declare the same mapping, whose generated companion is then hidden.
             output.AppendLine("#pragma warning disable CS0108");
         }
+        foreach (var id in context.SuppressedDiagnostics.Ids)
+        {
+            // Reported for the original mapping, where it can be suppressed.
+            output.AppendLine("#pragma warning disable " + id);
+        }
         output.AppendLine();
         foreach (var usingDirective in context.UsingDirectives.OrderBy(static directive => directive))
         {

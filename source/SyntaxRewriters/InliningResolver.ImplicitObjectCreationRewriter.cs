@@ -12,11 +12,14 @@ internal sealed partial class InliningResolver
         var rewritten = (ObjectCreationExpressionSyntax)base.VisitObjectCreationExpression(node)!;
         if (CanQuerySemanticModel(node) && model.GetTypeInfo(node).Type is { } typeSymbol)
         {
-            var typeName = AlephMapper.Helpers.TypeDisplay.ForSymbol(
-                typeSymbol,
-                NullableAnnotation.NotAnnotated,
-                options.NullablePolicy);
+            var typeName = TypeName(typeSymbol, NullableAnnotation.NotAnnotated);
             rewritten = rewritten.WithType(ParseTypeName(typeName).WithTriviaFrom(rewritten.Type));
+            ReportInaccessible(model.GetSymbolInfo(node).Symbol);
+        }
+
+        if (node.ArgumentList is null)
+        {
+            rewritten = AddOmittedArguments(node, rewritten);
         }
 
         return IsAnnotatedReturnCreation(node)
@@ -31,10 +34,7 @@ internal sealed partial class InliningResolver
             : null;
         var type = typeSymbol == null
             ? null
-            : AlephMapper.Helpers.TypeDisplay.ForSymbol(
-                typeSymbol,
-                NullableAnnotation.NotAnnotated,
-                options.NullablePolicy);
+            : TypeName(typeSymbol, NullableAnnotation.NotAnnotated);
 
         if (type == null)
         {
@@ -51,6 +51,12 @@ internal sealed partial class InliningResolver
         if (implicitNew.Initializer == null || implicitNew.ArgumentList.Arguments.Count > 0)
         {
             objectCreation = objectCreation.WithArgumentList((ArgumentListSyntax)VisitArgumentList(implicitNew.ArgumentList));
+        }
+
+        ReportInaccessible(model.GetSymbolInfo(implicitNew).Symbol);
+        if (objectCreation.ArgumentList is null)
+        {
+            objectCreation = AddOmittedArguments(implicitNew, objectCreation);
         }
 
         objectCreation = objectCreation.WithNewKeyword(Token(SyntaxKind.NewKeyword).WithTrailingTrivia(Space));

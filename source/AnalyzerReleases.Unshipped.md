@@ -29,3 +29,5 @@ AM0021 | AlephMapper | Warning | Mapper must be a static partial class with part
 AM0022 | AlephMapper | Warning | Generated companion signature conflicts with another member.
 AM0023 | AlephMapper | Warning | Mapping cannot update an existing destination in place.
 AM0024 | AlephMapper | Error | Requested name of a generated member is not valid.
+AM0025 | AlephMapper | Warning | Marked method has no source parameter, is async, or is not a single expression.
+AM0026 | AlephMapper | Warning | Code of an inlined helper uses a member that the mapper cannot access.

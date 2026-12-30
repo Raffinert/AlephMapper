@@ -58,7 +58,9 @@ internal static class AdaptationMemberEmitter
         }
 
         // The generated members are overloads: each of them has a different number of parameters.
-        var name = string.IsNullOrWhiteSpace(adaptation.GeneratedName) ? mapping.Name : GeneratedName.Resolve(adaptation.GeneratedName!, mapping.Name);
+        var name = string.IsNullOrWhiteSpace(adaptation.GeneratedName)
+            ? mapping.Name
+            : GeneratedName.Resolve(adaptation.GeneratedName!, mapping.Name, adaptation.SourceType, adaptation.DestinationType);
         if (CompanionDiagnostics.FindInvalidName(name, mapping, GetLocation(mapping, adaptation)) is { } invalidName)
         {
             context.ReportDiagnostic(invalidName);
@@ -113,27 +115,32 @@ internal static class AdaptationMemberEmitter
             return;
         }
 
+        context.SuppressedDiagnostics.AddAdaptedType(adaptation.SourceType, methodBody);
+        context.SuppressedDiagnostics.AddAdaptedType(adaptation.DestinationType, methodBody);
         var sourceTypeName = TypeDisplay.ForSymbol(adaptation.SourceType, NullableAnnotation.None, details.NullablePolicy);
         var destinationTypeName = TypeDisplay.ForSymbol(adaptation.DestinationType, NullableAnnotation.None, details.NullablePolicy);
         var parametersWithNames = string.Join(", ", new[] { sourceTypeName + " " + details.SourceName }.Concat(
             mapping.Parameters.Skip(1).Select(parameter =>
                 $"{TypeDisplay.ForSymbol(parameter.Type, parameter.NullableAnnotation, details.NullablePolicy)} {parameter.Name}")));
 
+        var accessModifier = CompanionAccessibility.GetModifier(mapping.ContainingType, mapping.MemberSymbol,
+            mapping.Parameters.Skip(1).Select(parameter => parameter.Type).Concat([adaptation.SourceType, adaptation.DestinationType]));
+
         if (generateMap)
         {
             var body = PrettyPrinter.Print(RewriteDestination(details, adaptation, methodBody, destinationTypeName), 2);
-            EmitMapMember(details, name, destinationTypeName, parametersWithNames, body, context);
+            EmitMapMember(details, accessModifier, name, destinationTypeName, parametersWithNames, body, context);
         }
 
         if (generateExpression)
         {
             var body = PrettyPrinter.Print(RewriteDestination(details, adaptation, expressionBody!, destinationTypeName), 2);
-            EmitExpressionMember(details, name, sourceTypeName + ", " + destinationTypeName, body, context);
+            EmitExpressionMember(details, accessModifier, name, sourceTypeName + ", " + destinationTypeName, body, context);
         }
 
         if (generateUpdate)
         {
-            EmitUpdate(details, adaptation, name, parametersWithNames, destinationTypeName, context);
+            EmitUpdate(details, adaptation, accessModifier, name, parametersWithNames, destinationTypeName, context);
         }
     }
 
@@ -165,6 +172,7 @@ internal static class AdaptationMemberEmitter
     private static void EmitUpdate(
         MappingMethodDetails details,
         AdaptationAnalysis adaptation,
+        string accessModifier,
         string name,
         string parametersWithNames,
         string destinationTypeName,
@@ -192,6 +200,12 @@ internal static class AdaptationMemberEmitter
             return;
         }
 
+        if (CompanionDiagnostics.FindInaccessibleMember(inliner, mapping) is { } inaccessible)
+        {
+            context.ReportDiagnostic(inaccessible);
+            return;
+        }
+
         var lines = new List<string>();
         if (!EmitHelpers.TryBuildUpdateAssignmentsWithInlining(
                 RewriteDestination(details, adaptation, body, destinationTypeName),
@@ -216,7 +230,7 @@ internal static class AdaptationMemberEmitter
             return;
         }
 
-        EmitUpdateMember(details, name, parametersWithNames, destinationTypeName, lines, context);
+        EmitUpdateMember(details, accessModifier, name, parametersWithNames, destinationTypeName, lines, context);
     }
 
     private static InliningResolver CreateInliner(
@@ -234,7 +248,7 @@ internal static class AdaptationMemberEmitter
     private static ExpressionSyntax Inline(InliningResolver inliner, MappingAnalysis mapping, MapperGenerationContext context)
     {
         var body = ((ExpressionSyntax)inliner.Visit(mapping.BodyExpression)!).WithoutTrivia();
-        context.AddUsings(inliner.UsingDirectives.Concat(mapping.UsingDirectives));
+        context.AddInlinedCode(mapping, inliner);
         return body;
     }
 
@@ -251,6 +265,7 @@ internal static class AdaptationMemberEmitter
 
     private static void EmitMapMember(
         MappingMethodDetails details,
+        string accessModifier,
         string adaptationName,
         string destinationTypeName,
         string parametersWithNames,
@@ -260,15 +275,16 @@ internal static class AdaptationMemberEmitter
         context.AppendMember(members =>
         {
             members.AppendLine("    /// <summary>");
-            members.AppendLine($"    /// This is an auto-generated adapted mapping method for <see cref=\"{details.Mapping.Name}({details.MethodParameterList})\"/>.");
+            members.AppendLine($"    /// This is an auto-generated adapted mapping method for <see cref=\"{details.DocumentationReference}\"/>.");
             members.AppendLine("    /// </summary>");
-            members.AppendLine($"    public static {destinationTypeName} {adaptationName}({parametersWithNames}) =>");
+            members.AppendLine($"    {accessModifier} static {destinationTypeName} {adaptationName}({parametersWithNames}) =>");
             members.AppendLine("        " + adaptedBodyText + ";");
         });
     }
 
     private static void EmitExpressionMember(
         MappingMethodDetails details,
+        string accessModifier,
         string expressionName,
         string functionArguments,
         string adaptedBodyText,
@@ -277,12 +293,12 @@ internal static class AdaptationMemberEmitter
         context.AppendMember(members =>
         {
             members.AppendLine("    /// <summary>");
-            members.AppendLine($"    /// This is an auto-generated adapted expression companion for <see cref=\"{details.Mapping.Name}({details.MethodParameterList})\"/>.");
+            members.AppendLine($"    /// This is an auto-generated adapted expression companion for <see cref=\"{details.DocumentationReference}\"/>.");
             members.AppendLine("    /// </summary>");
             var expressionMethodParameters = string.IsNullOrEmpty(details.ExtraExpressionParameterListWithNames)
                 ? "()"
                 : "(" + details.ExtraExpressionParameterListWithNames + ")";
-            members.AppendLine("    public static global::System.Linq.Expressions.Expression<global::System.Func<" + functionArguments + ">> " + expressionName + expressionMethodParameters + " =>");
+            members.AppendLine("    " + accessModifier + " static global::System.Linq.Expressions.Expression<global::System.Func<" + functionArguments + ">> " + expressionName + expressionMethodParameters + " =>");
             members.Append("        " + details.ProjectionLambdaParameter + " => ");
             members.AppendLine(adaptedBodyText + ";");
         });
@@ -290,6 +306,7 @@ internal static class AdaptationMemberEmitter
 
     private static void EmitUpdateMember(
         MappingMethodDetails details,
+        string accessModifier,
         string adaptationName,
         string parametersWithNames,
         string destinationTypeName,
@@ -299,9 +316,9 @@ internal static class AdaptationMemberEmitter
         context.AppendMember(members =>
         {
             members.AppendLine("    /// <summary>");
-            members.AppendLine($"    /// This is an auto-generated adapted update method for <see cref=\"{details.Mapping.Name}({details.MethodParameterList})\"/>.");
+            members.AppendLine($"    /// This is an auto-generated adapted update method for <see cref=\"{details.DocumentationReference}\"/>.");
             members.AppendLine("    /// </summary>");
-            members.AppendLine($"    public static {destinationTypeName} {adaptationName}({parametersWithNames}, {destinationTypeName} dest)");
+            members.AppendLine($"    {accessModifier} static {destinationTypeName} {adaptationName}({parametersWithNames}, {destinationTypeName} dest)");
             members.AppendLine("    {");
             foreach (var line in lines)
             {

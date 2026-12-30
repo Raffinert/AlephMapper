@@ -11,7 +11,7 @@ namespace AlephMapper.Tests;
 partial class ComplexPropertyMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="Map(global::AlephMapper.Tests.ComplexPropertyTestSource)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.ComplexPropertyMapper.Map(AlephMapper.Tests.ComplexPropertyTestSource)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -32,7 +32,7 @@ partial class ComplexPropertyMapper
         };
 
     /// <summary>
-    /// This is an auto-generated update method for <see cref="Map(global::AlephMapper.Tests.ComplexPropertyTestSource)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.ComplexPropertyMapper.Map(AlephMapper.Tests.ComplexPropertyTestSource)"/>.
     /// </summary>
     /// <param name="source">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="dest">The destination object to update. If null, the new instance is created.</param>

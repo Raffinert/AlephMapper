@@ -91,14 +91,14 @@ internal sealed partial class InliningResolver
             var info = model.GetTypeInfo(original);
             if (info.ConvertedType is { } converted &&
                 !SymbolEqualityComparer.Default.Equals(info.Type, converted))
-                expression = CastExpression(ParseTypeName(AlephMapper.Helpers.TypeDisplay.ForSymbol(
-                    converted, converted.NullableAnnotation, options.NullablePolicy)), ParenthesizedExpression(expression));
+                expression = CastExpression(ParseTypeName(TypeName(converted)), ParenthesizedExpression(expression));
         }
         return expression;
     }
 
     public override SyntaxNode? VisitIsPatternExpression(IsPatternExpressionSyntax node)
     {
+        if (RewriteNullTestOfTypeParameter(node) is { } nullTest) return nullTest;
         if (options.Target == GenerationTarget.Update) return base.VisitIsPatternExpression(node);
         var lowered = LowerPattern(node.Pattern, ParenthesizeCompositeExpression(VisitClean(node.Expression)));
         // Captures used outside the pattern need a wider lexical binding scope.
@@ -108,6 +108,25 @@ internal sealed partial class InliningResolver
             return node;
         }
         return ParenthesizeCompositeExpression(lowered.Condition);
+    }
+
+    /// <summary>
+    /// The parser cannot tell the constant in <c>x is Status.Active</c> from a type, so it is not a pattern in the
+    /// syntax tree. Only the bound operation shows that it is one, and an expression tree cannot contain it.
+    /// </summary>
+    private bool TryLowerIsConstant(BinaryExpressionSyntax node, out ExpressionSyntax lowered)
+    {
+        lowered = node;
+        if (!node.IsKind(SyntaxKind.IsExpression) || !CanQuerySemanticModel(node) ||
+            model.GetOperation(node) is not IIsPatternOperation { Pattern: IConstantPatternOperation pattern })
+            return false;
+
+        var comparison = ConvertConstant(node.Right, pattern, ParenthesizeCompositeExpression(VisitClean(node.Left)));
+        if (comparison is null)
+            _context.UnsupportedSwitchPatterns.Add(new UnsupportedSwitchPatternInfo(node));
+        else
+            lowered = ParenthesizeCompositeExpression(comparison);
+        return true;
     }
 
     public override SyntaxNode? VisitThrowExpression(ThrowExpressionSyntax node)
@@ -338,15 +357,20 @@ internal sealed partial class InliningResolver
             SpecialType.System_IntPtr or SpecialType.System_UIntPtr;
     }
 
-    private ExpressionSyntax? ConvertConstantPattern(ConstantPatternSyntax constant, ExpressionSyntax governing)
+    private ExpressionSyntax? ConvertConstantPattern(ConstantPatternSyntax constant, ExpressionSyntax governing) =>
+        ConvertConstant(constant.Expression,
+            CanQuerySemanticModel(constant) ? model.GetOperation(constant) as IConstantPatternOperation : null, governing);
+
+    private ExpressionSyntax? ConvertConstant(
+        ExpressionSyntax constant, IConstantPatternOperation? operation, ExpressionSyntax governing)
     {
         // C# constant patterns match NaN, whereas == returns false for NaN.
         // An expression-tree comparison using == cannot represent that test
         // without special lowering, so report AM0019 instead of silently
         // reversing 'not NaN' (or skipping a matching NaN arm).
-        if (CanQuerySemanticModel(constant.Expression))
+        if (CanQuerySemanticModel(constant))
         {
-            var value = model.GetConstantValue(constant.Expression);
+            var value = model.GetConstantValue(constant);
             if (value.HasValue &&
                 (value.Value is double d && double.IsNaN(d) ||
                  value.Value is float f && float.IsNaN(f)))
@@ -354,16 +378,15 @@ internal sealed partial class InliningResolver
         }
 
         // A type-only pattern may be parsed as a constant until semantic binding.
-        if (CanQuerySemanticModel(constant.Expression) && model.GetSymbolInfo(constant.Expression).Symbol is ITypeSymbol type)
+        if (CanQuerySemanticModel(constant) && model.GetSymbolInfo(constant).Symbol is ITypeSymbol type)
             return PadBinaryOperator(BinaryExpression(SyntaxKind.IsExpression, governing,
-                ParseTypeName(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))));
+                ParseTypeName(QualifiedName(type))));
 
         var compared = governing;
-        if (!constant.Expression.IsKind(SyntaxKind.NullLiteralExpression) && CanQuerySemanticModel(constant) &&
-            model.GetOperation(constant) is IConstantPatternOperation op &&
-            !IsScalarPatternInput(op.InputType))
+        if (!constant.IsKind(SyntaxKind.NullLiteralExpression) && operation is not null &&
+            !IsScalarPatternInput(operation.InputType))
             return null;
-        if (constant.Expression.IsKind(SyntaxKind.NullLiteralExpression))
+        if (constant.IsKind(SyntaxKind.NullLiteralExpression))
         {
             // A C# null pattern doesn't invoke an overloaded == operator.
             // Compare boxed values using reference equality semantics.
@@ -372,7 +395,10 @@ internal sealed partial class InliningResolver
         }
 
         return PadBinaryOperator(BinaryExpression(
-            SyntaxKind.EqualsExpression, compared, VisitClean(constant.Expression)));
+            SyntaxKind.EqualsExpression, compared,
+            CanQuerySemanticModel(constant) && TryRewriteExpandedDependency(constant, model.GetSymbolInfo(constant).Symbol, out var inlinedConstant)
+                ? inlinedConstant
+                : VisitClean(constant)));
     }
 
     private ExpressionSyntax? ConvertBinaryPattern(BinaryPatternSyntax binary, ExpressionSyntax governing,
@@ -384,8 +410,7 @@ internal sealed partial class InliningResolver
             model.GetOperation(binary.Left) is IPatternOperation leftOperation &&
             !SymbolEqualityComparer.Default.Equals(leftOperation.InputType, leftOperation.NarrowedType))
             rightInput = ParenthesizedExpression(CastExpression(
-                ParseTypeName(AlephMapper.Helpers.TypeDisplay.ForSymbol(leftOperation.NarrowedType,
-                    leftOperation.NarrowedType.NullableAnnotation, options.NullablePolicy)), governing));
+                ParseTypeName(TypeName(leftOperation.NarrowedType)), governing));
         var right = ConvertPattern(binary.Right, rightInput, bindings);
         if (left is null || right is null)
             return null;

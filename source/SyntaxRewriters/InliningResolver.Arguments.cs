@@ -20,15 +20,13 @@ internal sealed partial class InliningResolver
         var info = model.GetTypeInfo(original);
         var converted = expectedType ?? info.ConvertedType;
         if (converted is null || SymbolEqualityComparer.Default.Equals(info.Type, converted)) return rewritten;
-        return ParenthesizedExpression(CastExpression(ParseTypeName(TypeDisplay.ForSymbol(
-            converted, converted.NullableAnnotation, options.NullablePolicy)), ParenthesizedExpression(rewritten)));
+        return ParenthesizedExpression(CastExpression(ParseTypeName(TypeName(converted)), ParenthesizedExpression(rewritten)));
     }
 
     private bool TryBindCallArguments(InvocationExpressionSyntax node, IMethodSymbol invokedMethod, MappingAnalysis mapping,
-        out Dictionary<IParameterSymbol, ExpressionSyntax> substitutions, out bool conditionalAccess)
+        out Dictionary<IParameterSymbol, ExpressionSyntax> substitutions)
     {
         substitutions = new(SymbolEqualityComparer.Default);
-        conditionalAccess = node.Parent is ConditionalAccessExpressionSyntax;
         var receiverParameter = mapping.ReceiverSymbol;
         ITypeSymbol? receiverType = receiverParameter?.Type;
         if (receiverParameter is null && invokedMethod.ReducedFrom is not null)
@@ -64,7 +62,7 @@ internal sealed partial class InliningResolver
             var parameter = mapping.MethodSymbol.Parameters[ordinal];
             if (substitutions.ContainsKey(parameter)) return false;
             substitutions.Add(parameter, AnnotateAdaptedPath(argument.Expression,
-                PreserveArgumentConversion(argument.Expression, (ExpressionSyntax)Visit(argument.Expression)!), parameter.Type));
+                PreserveArgumentConversion(argument.Expression, (ExpressionSyntax)Visit(argument.Expression)!), bound.Type));
         }
         // Optional/expanded params are not silently invented during source expansion.
         return substitutions.Count == mapping.Parameters.Count;
@@ -80,7 +78,7 @@ internal sealed partial class InliningResolver
         if (originalReceiver is not null && CanQuerySemanticModel(originalReceiver))
             return PreserveArgumentConversion(originalReceiver, receiver, type);
         // Extension property receivers can lack original syntax; retain their declared conversion.
-        return ParenthesizedExpression(CastExpression(ParseTypeName(TypeDisplay.ForSymbol(type, type.NullableAnnotation, options.NullablePolicy)),
+        return ParenthesizedExpression(CastExpression(ParseTypeName(TypeName(type)),
             ParenthesizedExpression(receiver)));
     }
 }

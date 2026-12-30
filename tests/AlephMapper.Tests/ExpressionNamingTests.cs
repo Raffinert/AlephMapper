@@ -23,6 +23,10 @@ public class ExpressionNamingTests
     [Arguments("[Projectable(Name = \"ToListItem\")]", "ToListItem")]
     [Arguments("[Projectable(Name = \"To{0}Or{0}\")]", "ToMapOrMap")]
     [Arguments("[Projectable(Name = \"\")]", "MapExpression")]
+    [Arguments("[Projectable(Name = \"{0}{1}Expression\")]", "MapPersonExpression")]
+    [Arguments("[Projectable(Name = \"{Name}{Source}Expression\")]", "MapPersonExpression")]
+    [Arguments("[Projectable(Name = \"{1}To{2}\")]", "PersonToPersonDto")]
+    [Arguments("[Projectable(Name = \"{Source}To{Destination}\")]", "PersonToPersonDto")]
     public async Task Projectable_names_the_expression(string attribute, string expected)
     {
         var (names, diagnostics) = await Generate($$"""
@@ -35,6 +39,44 @@ public class ExpressionNamingTests
 
         await Assert.That(diagnostics).IsEmpty();
         await Assert.That(names).IsEquivalentTo([expected + "(int)"]);
+    }
+
+    [Test]
+    [Arguments("{0}{1}Expression")]
+    [Arguments("{Name}{Source}Expression")]
+    public async Task Source_type_in_the_class_name_separates_overloads(string name)
+    {
+        var (names, diagnostics) = await Generate($$"""
+            [Projectable(Name = "{{name}}")]
+            public static partial class Mapper
+            {
+                public static PersonDto ToDto(Person person) => new() { First = person.First };
+                public static EmployeeDto ToDto(Employee employee) => new() { First = employee.First };
+                public static int ToDto(Person[] people) => people.Length;
+                public static int ToDto(System.Collections.Generic.Dictionary<string, Person?> people) => people.Count;
+                public static int ToDto(int? value) => value ?? 0;
+                public static int ToDto((int Id, Person Person) value) => value.Id;
+            }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(names).IsEquivalentTo(["ToDtoPersonExpression()", "ToDtoEmployeeExpression()", "ToDtoPersonArrayExpression()",
+            "ToDtoDictionaryOfStringAndPersonExpression()", "ToDtoNullableInt32Expression()", "ToDtoTupleOfInt32AndPersonExpression()"]);
+    }
+
+    [Test]
+    public async Task Adapt_name_can_use_the_adapted_types()
+    {
+        var (names, diagnostics) = await Generate("""
+            public static partial class Mapper
+            {
+                [Adapt(typeof(Employee), typeof(EmployeeDto), Name = "{Source}To{Destination}")]
+                public static PersonDto Map(Person person) => new() { First = person.First };
+            }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(names).IsEquivalentTo(["EmployeeToEmployeeDto(global::Employee)", "EmployeeToEmployeeDto()"]);
     }
 
     [Test]
@@ -118,8 +160,9 @@ public class ExpressionNamingTests
     [Arguments("1abc")]
     [Arguments("class")]
     [Arguments("Map Person")]
-    [Arguments("{1}Projection")]
-    [Arguments("{Name}Projection")]
+    [Arguments("{3}Projection")]
+    [Arguments("{Type}Projection")]
+    [Arguments("{source}Projection")]
     [Arguments("{0")]
     [Arguments("Mapper")]
     public async Task Invalid_name_reports_AM0024(string name)

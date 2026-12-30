@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Security;
 
 namespace AlephMapper.Generation;
 
@@ -23,7 +24,13 @@ internal sealed class MappingMethodDetails
         DestinationTypeName = TypeDisplay.ForSymbol(mapping.ReturnType, mapping.ReturnType.NullableAnnotation, nullablePolicy);
         SourceTypeName = TypeDisplay.ForSymbol(mapping.ParamType, mapping.ParamType.NullableAnnotation, nullablePolicy);
         SourceName = Escape(mapping.Parameters[0].Name);
-        MethodParameterList = string.Join(", ", ParameterTypeNames);
+        AccessModifier = CompanionAccessibility.GetModifier(mapping.ContainingType, mapping.MemberSymbol,
+            mapping.Parameters.Select(parameter => parameter.Type)
+                .Concat([mapping.ReturnType])
+                .Concat(mapping.MethodSymbol.TypeParameters.SelectMany(parameter => parameter.ConstraintTypes)));
+        // The compiler writes this ID to the documentation file for any cref. Unlike a C# cref, it cannot fail to
+        // parse or bind, whatever the parameter types are. The IDs of extension block members contain '<'.
+        DocumentationReference = SecurityElement.Escape(mapping.MemberSymbol.GetDocumentationCommentId());
         MethodParameterListWithNames = string.Join(", ", mapping.Parameters.Select(parameter =>
             $"{TypeDisplay.ForSymbol(parameter.Type, parameter.NullableAnnotation, nullablePolicy)} {Escape(parameter.Name)}"));
         ExtraExpressionParameterTypeNames = ParameterTypeNames.Skip(1).ToArray();
@@ -46,7 +53,10 @@ internal sealed class MappingMethodDetails
     public string DestinationTypeName { get; }
     public string SourceTypeName { get; }
     public string SourceName { get; }
-    public string MethodParameterList { get; }
+    /// <summary>The accessibility of the companions with the same signature types as the mapping.</summary>
+    public string AccessModifier { get; }
+    /// <summary>The value of a <c>cref</c> attribute that refers to the mapping.</summary>
+    public string DocumentationReference { get; }
     public string MethodParameterListWithNames { get; }
     public string[] ExtraExpressionParameterTypeNames { get; }
     public string ExtraExpressionParameterListWithNames { get; }

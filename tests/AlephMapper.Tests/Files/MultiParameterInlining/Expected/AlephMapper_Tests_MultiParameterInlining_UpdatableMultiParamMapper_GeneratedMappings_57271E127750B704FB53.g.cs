@@ -12,7 +12,7 @@ namespace AlephMapper.Tests.MultiParameterInlining;
 partial class UpdatableMultiParamMapper
 {
     /// <summary>
-    /// This is an auto-generated expression companion for <see cref="ToDto(global::AlephMapper.Tests.MultiParameterInlining.Person, int)"/>.
+    /// This is an auto-generated expression companion for <see cref="M:AlephMapper.Tests.MultiParameterInlining.UpdatableMultiParamMapper.ToDto(AlephMapper.Tests.MultiParameterInlining.Person,System.Int32)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -27,7 +27,7 @@ partial class UpdatableMultiParamMapper
         };
 
     /// <summary>
-    /// This is an auto-generated update method for <see cref="ToDto(global::AlephMapper.Tests.MultiParameterInlining.Person, int)"/>.
+    /// This is an auto-generated update method for <see cref="M:AlephMapper.Tests.MultiParameterInlining.UpdatableMultiParamMapper.ToDto(AlephMapper.Tests.MultiParameterInlining.Person,System.Int32)"/>.
     /// </summary>
     /// <param name="person">The source object to map values from. If null, no updates are performed.</param>
     /// <param name="currentYear"/>
