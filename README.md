@@ -12,27 +12,16 @@ AlephMapper is a compile-time C# source generator. It turns your handwritten, ex
 
 ## Before and after
 
-EF Core cannot see inside an ordinary C# method, so a handwritten mapping usually ends up written twice: once for objects in memory and once for queries.
-
-**Before:** two copies that have to be kept in sync by hand.
+A common way to reuse a handwritten mapping in EF Core is to call it inside `Select` and add an `Include` for everything it touches:
 
 ```csharp
 public static class OrderMapper
 {
-    // For objects in memory.
     public static OrderDto ToDto(Order order) => new()
     {
         Id = order.Id,
         Customer = FullName(order.Customer),
         Total = order.Lines.Sum(LineTotal)
-    };
-
-    // The same mapping again for EF Core, with every helper expanded.
-    public static Expression<Func<Order, OrderDto>> ToDtoExpression() => order => new OrderDto
-    {
-        Id = order.Id,
-        Customer = order.Customer.FirstName + " " + order.Customer.LastName,
-        Total = order.Lines.Sum(line => line.Price * line.Quantity)
     };
 
     private static string FullName(Customer customer) =>
@@ -41,30 +30,42 @@ public static class OrderMapper
     private static double LineTotal(OrderLine line) =>
         line.Price * line.Quantity;
 }
+
+var orders = await db.Orders
+    .Include(o => o.Customer)
+    .Include(o => o.Lines)
+    .Select(o => OrderMapper.ToDto(o))
+    .ToListAsync();
 ```
 
-**After:** keep the first copy, and AlephMapper generates the second.
+This works, but EF Core cannot see inside `ToDto`, so it loads whole entities and runs the mapping on the client. Every column of all three tables is read, including `Notes`, `CreatedAt`, and `Email`, which the DTO never uses:
+
+```sql
+SELECT "o"."Id", "o"."CreatedAt", "o"."CustomerId", "o"."Notes", "c"."Id", "c"."Email", "c"."FirstName", "c"."LastName", "o0"."Id", "o0"."OrderId", "o0"."Price", "o0"."Quantity"
+FROM "Orders" AS "o"
+INNER JOIN "Customer" AS "c" ON "o"."CustomerId" = "c"."Id"
+LEFT JOIN "OrderLine" AS "o0" ON "o"."Id" = "o0"."OrderId"
+ORDER BY "o"."Id"
+```
+
+The `Include` list also has to match the mapping. Without lazy loading, forgetting `Lines` silently returns `Total = 0`, and forgetting `Customer` throws a `NullReferenceException`.
+
+**With AlephMapper**, make the class `partial`, add `[Projectable]`, and leave the mapping itself unchanged:
 
 ```csharp
 public static partial class OrderMapper
 {
     [Projectable]
     public static OrderDto ToDto(Order order) => new()
-    {
-        Id = order.Id,
-        Customer = FullName(order.Customer),
-        Total = order.Lines.Sum(LineTotal)
-    };
-
-    private static string FullName(Customer customer) =>
-        customer.FirstName + " " + customer.LastName;
-
-    private static double LineTotal(OrderLine line) =>
-        line.Price * line.Quantity;
+    // ... same mapping and helpers as above
 }
+
+var orders = await db.Orders
+    .Select(OrderMapper.ToDtoExpression())
+    .ToListAsync();
 ```
 
-The generated `ToDtoExpression()` has the helpers inlined (type names shortened here):
+No `Include` is needed. The generated expression has the helpers inlined (type names shortened here):
 
 ```csharp
 public static Expression<Func<Order, OrderDto>> ToDtoExpression() =>
@@ -76,7 +77,7 @@ public static Expression<Func<Order, OrderDto>> ToDtoExpression() =>
     };
 ```
 
-`db.Orders.Select(OrderMapper.ToDtoExpression())` therefore runs entirely in the database. With EF Core 11 and SQLite, both versions produce this SQL:
+So the database reads only what the DTO needs and calculates the total itself:
 
 ```sql
 SELECT "o"."Id", "c"."FirstName" || ' ' || "c"."LastName" AS "Customer", (
@@ -86,6 +87,10 @@ SELECT "o"."Id", "c"."FirstName" || ' ' || "c"."LastName" AS "Customer", (
 FROM "Orders" AS "o"
 INNER JOIN "Customer" AS "c" ON "o"."CustomerId" = "c"."Id"
 ```
+
+You can also keep composing the query, for example `.Where(dto => dto.Total > 100)`. After `Select(o => OrderMapper.ToDto(o))`, the same filter fails to translate. The usual alternative is to maintain the projection by hand as a second copy of the mapping; that is the copy AlephMapper generates.
+
+The SQL above is from EF Core 11 with SQLite.
 
 ## Quick start
 
