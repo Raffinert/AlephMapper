@@ -10,6 +10,83 @@ AlephMapper is a compile-time C# source generator. It turns your handwritten, ex
 [![NuGet Downloads](https://img.shields.io/nuget/dt/AlephMapper.svg)](https://www.nuget.org/packages/AlephMapper)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/Raffinert/AlephMapper/blob/main/LICENSE)
 
+## Before and after
+
+EF Core cannot see inside an ordinary C# method, so a handwritten mapping usually ends up written twice: once for objects in memory and once for queries.
+
+**Before:** two copies that have to be kept in sync by hand.
+
+```csharp
+public static class OrderMapper
+{
+    // For objects in memory.
+    public static OrderDto ToDto(Order order) => new()
+    {
+        Id = order.Id,
+        Customer = FullName(order.Customer),
+        Total = order.Lines.Sum(LineTotal)
+    };
+
+    // The same mapping again for EF Core, with every helper expanded.
+    public static Expression<Func<Order, OrderDto>> ToDtoExpression() => order => new OrderDto
+    {
+        Id = order.Id,
+        Customer = order.Customer.FirstName + " " + order.Customer.LastName,
+        Total = order.Lines.Sum(line => line.Price * line.Quantity)
+    };
+
+    private static string FullName(Customer customer) =>
+        customer.FirstName + " " + customer.LastName;
+
+    private static double LineTotal(OrderLine line) =>
+        line.Price * line.Quantity;
+}
+```
+
+**After:** keep the first copy, and AlephMapper generates the second.
+
+```csharp
+public static partial class OrderMapper
+{
+    [Projectable]
+    public static OrderDto ToDto(Order order) => new()
+    {
+        Id = order.Id,
+        Customer = FullName(order.Customer),
+        Total = order.Lines.Sum(LineTotal)
+    };
+
+    private static string FullName(Customer customer) =>
+        customer.FirstName + " " + customer.LastName;
+
+    private static double LineTotal(OrderLine line) =>
+        line.Price * line.Quantity;
+}
+```
+
+The generated `ToDtoExpression()` has the helpers inlined (type names shortened here):
+
+```csharp
+public static Expression<Func<Order, OrderDto>> ToDtoExpression() =>
+    order => new OrderDto
+    {
+        Id = order.Id,
+        Customer = order.Customer.FirstName + " " + order.Customer.LastName,
+        Total = order.Lines.Sum(line => line.Price * line.Quantity)
+    };
+```
+
+`db.Orders.Select(OrderMapper.ToDtoExpression())` therefore runs entirely in the database. With EF Core 11 and SQLite, both versions produce this SQL:
+
+```sql
+SELECT "o"."Id", "c"."FirstName" || ' ' || "c"."LastName" AS "Customer", (
+    SELECT COALESCE(SUM("o0"."Price" * CAST("o0"."Quantity" AS REAL)), 0.0)
+    FROM "OrderLine" AS "o0"
+    WHERE "o"."Id" = "o0"."OrderId") AS "Total"
+FROM "Orders" AS "o"
+INNER JOIN "Customer" AS "c" ON "o"."CustomerId" = "c"."Id"
+```
+
 ## Quick start
 
 ```shell
@@ -166,6 +243,28 @@ public static partial class PersonMapper
 ```
 
 This preserves the null check in the generated expression. The original mapping method continues to follow ordinary C# semantics. See [advanced usage](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md) for the null policies and their limits.
+
+## How it compares
+
+These libraries overlap, but start from different places. The main question is what you want to write by hand.
+
+| Library | You write | EF Core projection | Update an existing object |
+| --- | --- | --- | --- |
+| **AlephMapper** | The mapping, as an ordinary C# method | Generated from that method; pass it to `Select` | `[Updatable]` generates an overload from the same method |
+| [Mapperly](https://github.com/riok/mapperly) | A partial method declaration, plus configuration where members differ | Generated `IQueryable<T>` or `Expression<Func<...>>` mapping; can inline expression-bodied custom methods | Yes, through a separately declared method |
+| [Facet](https://github.com/Tim-Maes/Facet) | An attribute that selects members; the DTO itself is generated | Generated `Projection` expression | Yes, through extension packages |
+| [Projectables](https://github.com/EFNext/EntityFrameworkCore.Projectables) | Computed properties, methods, and constructors | Calls inside a query are expanded at runtime after `UseProjectables()` | Not a documented feature |
+| [ExpressiveSharp](https://github.com/EFNext/ExpressiveSharp) | Computed members and queries in modern C# | Members are expanded at runtime, with EF Core integration available | Not a documented feature |
+
+**Choose AlephMapper** when you want to keep explicit mapping code and reuse it for projections and updates.
+
+**Choose something else** when:
+
+- **You want members matched by name.** Mapperly does this and reports members it could not map. AlephMapper maps only what you assign and does not warn about a forgotten DTO property.
+- **You do not want to write DTOs.** Facet generates them from your domain model.
+- **You want to call computed members directly inside any query.** Projectables and its successor ExpressiveSharp do this. With AlephMapper, you pass a generated expression to the query explicitly.
+
+Compared with each project's public documentation in December 2026. Corrections are welcome as [issues](https://github.com/Raffinert/AlephMapper/issues).
 
 ## AI agent skill
 
