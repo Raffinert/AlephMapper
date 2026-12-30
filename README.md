@@ -10,9 +10,13 @@ AlephMapper is a compile-time C# source generator. It turns your handwritten, ex
 [![NuGet Downloads](https://img.shields.io/nuget/dt/AlephMapper.svg)](https://www.nuget.org/packages/AlephMapper)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/Raffinert/AlephMapper/blob/main/LICENSE)
 
+Install it with `dotnet add package AlephMapper`, or see first what it replaces.
+
 ## Before and after
 
-A common way to reuse a handwritten mapping in EF Core is to call it inside `Select` and add an `Include` for everything it touches:
+### Step 1: call the mapping inside `Select`
+
+You already have a readable mapping, split into small helpers. The quickest way to use it in EF Core is to call it inside `Select` and add an `Include` for everything it touches:
 
 ```csharp
 public static class OrderMapper
@@ -21,43 +25,96 @@ public static class OrderMapper
     {
         Id = order.Id,
         Customer = FullName(order.Customer),
+        Status = StatusLabel(order.Status),
+        Lines = order.Lines.Select(ToLineDto).ToList(),
         Total = order.Lines.Sum(LineTotal)
+    };
+
+    private static OrderLineDto ToLineDto(OrderLine line) => new()
+    {
+        Product = line.Product.Name,
+        UnitPrice = NetPrice(line),
+        Total = LineTotal(line)
     };
 
     private static string FullName(Customer customer) =>
         customer.FirstName + " " + customer.LastName;
 
+    private static double NetPrice(OrderLine line) =>
+        line.Price * (1 - line.Discount);
+
     private static double LineTotal(OrderLine line) =>
-        line.Price * line.Quantity;
+        NetPrice(line) * line.Quantity;
+
+    private static string StatusLabel(OrderStatus status) => status switch
+    {
+        OrderStatus.New => "Awaiting payment",
+        OrderStatus.Paid => "Preparing",
+        OrderStatus.Shipped => "On its way",
+        _ => "Closed"
+    };
 }
 
 var orders = await db.Orders
     .Include(o => o.Customer)
     .Include(o => o.Lines)
+        .ThenInclude(l => l.Product)
     .Select(o => OrderMapper.ToDto(o))
     .ToListAsync();
 ```
 
-This works, but EF Core cannot see inside `ToDto`, so it loads whole entities and runs the mapping on the client. Every column of all three tables is read, including `Notes`, `CreatedAt`, and `Email`, which the DTO never uses:
+It works, but EF Core cannot see inside `ToDto`:
 
-```sql
-SELECT "o"."Id", "o"."CreatedAt", "o"."CustomerId", "o"."Notes", "c"."Id", "c"."Email", "c"."FirstName", "c"."LastName", "o0"."Id", "o0"."OrderId", "o0"."Price", "o0"."Quantity"
-FROM "Orders" AS "o"
-INNER JOIN "Customer" AS "c" ON "o"."CustomerId" = "c"."Id"
-LEFT JOIN "OrderLine" AS "o0" ON "o"."Id" = "o0"."OrderId"
-ORDER BY "o"."Id"
+- **It loads whole entities and maps on the client.** Every mapped column of all four tables is read, including ones the DTO never uses, such as `Order.Notes` and `Product.Description`.
+- **The `Include` list has to match the mapping.** Without lazy loading, forgetting `Lines` silently returns an order with no lines and `Total = 0`. Forgetting `Customer` or `Product` throws a `NullReferenceException`.
+- **The query cannot be composed further.** `.Where(dto => dto.Total > 100)` after this `Select` fails to translate.
+
+### Step 2: optimize it with a handwritten expression
+
+To move the work into SQL, you extract an `Expression`. EF Core cannot translate your helpers, and C# does not allow a `switch` expression in an expression tree, so everything has to be expanded by hand:
+
+```csharp
+public static Expression<Func<Order, OrderDto>> ToDtoExpression() => order => new OrderDto
+{
+    Id = order.Id,
+    Customer = order.Customer.FirstName + " " + order.Customer.LastName,
+    Status = order.Status == OrderStatus.New
+        ? "Awaiting payment"
+        : order.Status == OrderStatus.Paid
+            ? "Preparing"
+            : order.Status == OrderStatus.Shipped
+                ? "On its way"
+                : "Closed",
+    Lines = order.Lines.Select(line => new OrderLineDto
+    {
+        Product = line.Product.Name,
+        UnitPrice = line.Price * (1 - line.Discount),
+        Total = line.Price * (1 - line.Discount) * line.Quantity
+    }).ToList(),
+    Total = order.Lines.Sum(line => line.Price * (1 - line.Discount) * line.Quantity)
+};
+
+var orders = await db.Orders
+    .Select(OrderMapper.ToDtoExpression())
+    .ToListAsync();
 ```
 
-The `Include` list also has to match the mapping. Without lazy loading, forgetting `Lines` silently returns `Total = 0`, and forgetting `Customer` throws a `NullReferenceException`.
+The query is now efficient, but the mapping exists twice:
 
-**With AlephMapper**, make the class `partial`, add `[Projectable]`, and leave the mapping itself unchanged:
+- None of the five helpers can be reused here, and the `switch` has become nested ternaries.
+- The discount formula appears three times here, plus once in `NetPrice`, which `ToDto` still uses for objects in memory.
+- If you change one copy and forget the other, nothing fails to compile. The API just returns different values depending on which path it took.
+
+### Step 3: let AlephMapper write that expression
+
+Delete the handwritten expression and go back to the mapping from step 1. Make the class `partial` and add `[Projectable]`:
 
 ```csharp
 public static partial class OrderMapper
 {
     [Projectable]
     public static OrderDto ToDto(Order order) => new()
-    // ... same mapping and helpers as above
+    // ... the same mapping and helpers as in step 1
 }
 
 var orders = await db.Orders
@@ -65,32 +122,27 @@ var orders = await db.Orders
     .ToListAsync();
 ```
 
-No `Include` is needed. The generated expression has the helpers inlined (type names shortened here):
-
-```csharp
-public static Expression<Func<Order, OrderDto>> ToDtoExpression() =>
-    order => new OrderDto
-    {
-        Id = order.Id,
-        Customer = order.Customer.FirstName + " " + order.Customer.LastName,
-        Total = order.Lines.Sum(line => line.Price * line.Quantity)
-    };
-```
-
-So the database reads only what the DTO needs and calculates the total itself:
+AlephMapper generates the expression from step 2 at compile time. The helpers stay small, the `switch` stays a `switch`, the discount formula lives in one place, and no `Include` is needed. With EF Core 11 and SQLite, the handwritten and generated expressions produce exactly the same SQL:
 
 ```sql
-SELECT "o"."Id", "c"."FirstName" || ' ' || "c"."LastName" AS "Customer", (
-    SELECT COALESCE(SUM("o0"."Price" * CAST("o0"."Quantity" AS REAL)), 0.0)
-    FROM "OrderLine" AS "o0"
-    WHERE "o"."Id" = "o0"."OrderId") AS "Total"
+SELECT "o"."Id", "c"."FirstName" || ' ' || "c"."LastName", CASE
+    WHEN "o"."Status" = 0 THEN 'Awaiting payment'
+    WHEN "o"."Status" = 1 THEN 'Preparing'
+    WHEN "o"."Status" = 2 THEN 'On its way'
+    ELSE 'Closed'
+END, "s"."Product", "s"."UnitPrice", "s"."Total", "s"."Id", (
+    SELECT COALESCE(SUM(("o1"."Price" * (1.0 - "o1"."Discount")) * CAST("o1"."Quantity" AS REAL)), 0.0)
+    FROM "OrderLine" AS "o1"
+    WHERE "o"."Id" = "o1"."OrderId")
 FROM "Orders" AS "o"
 INNER JOIN "Customer" AS "c" ON "o"."CustomerId" = "c"."Id"
+LEFT JOIN (
+    SELECT "p"."Name" AS "Product", "o0"."Price" * (1.0 - "o0"."Discount") AS "UnitPrice", ("o0"."Price" * (1.0 - "o0"."Discount")) * CAST("o0"."Quantity" AS REAL) AS "Total", "o0"."Id", "o0"."OrderId"
+    FROM "OrderLine" AS "o0"
+    INNER JOIN "Product" AS "p" ON "o0"."ProductId" = "p"."Id"
+) AS "s" ON "o"."Id" = "s"."OrderId"
+ORDER BY "o"."Id"
 ```
-
-You can also keep composing the query, for example `.Where(dto => dto.Total > 100)`. After `Select(o => OrderMapper.ToDto(o))`, the same filter fails to translate. The usual alternative is to maintain the projection by hand as a second copy of the mapping; that is the copy AlephMapper generates.
-
-The SQL above is from EF Core 11 with SQLite.
 
 ## Quick start
 
