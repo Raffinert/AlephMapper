@@ -264,6 +264,10 @@ These libraries overlap, but start from different places. The main question is w
 
 Compared with each project's public documentation in December 2026. Corrections are welcome as [issues](https://github.com/Raffinert/AlephMapper/issues).
 
+## Why "Aleph"?
+
+In Jorge Luis Borges's story *The Aleph*, the Aleph is a single point that contains all other points. Here, that point is your mapping method: the in-memory mapping, the EF Core projection, and the update of an existing object all come from it.
+
 ## AI agent skill
 
 Use the portable skill to help coding agents apply the correct generated APIs and expansion rules:
