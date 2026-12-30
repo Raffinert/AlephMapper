@@ -157,6 +157,10 @@ internal static class MapperSourceOutput
         IMethodSymbol method,
         CancellationToken cancellationToken)
     {
+        // An IDE can reference a project as a compilation, whose source code is visible but has no semantic model here.
+        // The method is treated like a method of an assembly, so the IDE and the build generate the same code.
+        if (!SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly)) return null;
+
         if (RoslynCompatibility.IsExtensionType(method.ContainingType))
         {
             var symbol = method.AssociatedSymbol ?? method;
