@@ -105,9 +105,46 @@ The query is now efficient, but the mapping exists twice:
 - The discount formula appears three times here, plus once in `NetPrice`, which `ToDto` still uses for objects in memory.
 - If you change one copy and forget the other, nothing fails to compile. The API just returns different values depending on which path it took.
 
-### Step 3: let AlephMapper write that expression
+### Step 3: keep only the expression and compile it
 
-Delete the handwritten expression and go back to the mapping from step 1. Make the class `partial` and add `[Projectable]`:
+To get rid of the second copy, you can go expression-first: make the expression the only source and compile it for objects in memory.
+
+```csharp
+public static class OrderMapper
+{
+    public static readonly Expression<Func<Order, OrderDto>> ToDtoExpression = order => new OrderDto
+    {
+        // ... everything expanded, exactly as in step 2
+    };
+
+    private static readonly Func<Order, OrderDto> Compiled = ToDtoExpression.Compile();
+
+    public static OrderDto ToDto(Order order) => Compiled(order);
+}
+```
+
+`ToDto` and the query now agree, but other problems remain:
+
+- **Exceptions are hard to trace.** The mapping body becomes a dynamic method with no file or line number. If `Customer` is `null`, the stack trace starts like this:
+
+  ```text
+  System.NullReferenceException: Object reference not set to an instance of an object.
+     at lambda_method1(Closure, Order)
+  ```
+
+  The ordinary method from step 1 points to the helper that failed:
+
+  ```text
+  System.NullReferenceException: Object reference not set to an instance of an object.
+     at OrderMapper.FullName(Customer customer) in OrderMapper.cs:line 20
+  ```
+
+- **The expression still has to be fully expanded.** Every mapping in the application is now limited to what an expression tree allows, even when it never reaches a database.
+- **Logic is duplicated between expressions.** An `OrderSummaryDto` or `InvoiceDto` that needs the customer name, status label, or discount formula has to repeat it, because one expression cannot simply call another. Avoiding that usually takes a library that composes expressions at runtime.
+
+### Step 4: let AlephMapper write the expression
+
+Go back to the mapping from step 1, make the class `partial`, and add `[Projectable]`:
 
 ```csharp
 public static partial class OrderMapper
@@ -122,7 +159,13 @@ var orders = await db.Orders
     .ToListAsync();
 ```
 
-AlephMapper generates the expression from step 2 at compile time. The helpers stay small, the `switch` stays a `switch`, the discount formula lives in one place, and no `Include` is needed. With EF Core 11 and SQLite, the handwritten and generated expressions produce exactly the same SQL:
+AlephMapper generates the expression from step 2 at compile time:
+
+- The helpers stay small, the `switch` stays a `switch`, and no `Include` is needed.
+- The discount formula lives in one place, and other mappings can call the same helpers.
+- In memory, `ToDto` is still your ordinary method, so stack traces and breakpoints work as usual.
+
+With EF Core 11 and SQLite, the handwritten and generated expressions produce exactly the same SQL:
 
 ```sql
 SELECT "o"."Id", "c"."FirstName" || ' ' || "c"."LastName", CASE
