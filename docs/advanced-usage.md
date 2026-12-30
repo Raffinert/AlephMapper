@@ -174,6 +174,8 @@ Unlike an ordinary static method call, this skips invocation for a null receiver
 
 Your own methods, indexers and object creation are rejected with `AM0016`, for example `GetAddress()?.ToDto()`. The same applies to other method calls, indexers and object creation in the lambdas of a LINQ query, unless AlephMapper inlines the method, and to a delegate or method group passed instead of a lambda.
 
+Property getters and operators, including overloaded ones, are assumed to have no side effects, so they can be repeated: `(order.Total + order.Tax)?.Currency` calls `+` twice. EF Core makes the same assumption and repeats the receiver when it reads a member in a projection.
+
 For a simple member, EF Core translates a repeated LINQ query to a single subquery. For a nested object, each selected member already needs its own subquery, and the check adds an `EXISTS`. When a compiled expression runs in memory, the query is evaluated twice.
 
 In memory, a sequence before `?.` must therefore return the same items every time it is read. Collections, LINQ queries over them, and ordinary iterator methods do. A sequence that consumes its source, such as `BlockingCollection<T>.GetConsumingEnumerable()` or an iterator over an open `StreamReader`, does not: `source.Items.FirstOrDefault()?.Name` can return the second item, or throw when there is none. Copy such a sequence to a list before mapping, or call the original method.
