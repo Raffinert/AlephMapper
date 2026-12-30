@@ -67,7 +67,7 @@ internal static class AdaptationMemberEmitter
             }
 
             var inliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, false, adaptation.MapNullStrategy, details.NullablePolicy);
-            var inlinedBody = ((ExpressionSyntax)inliner.Visit(mapping.BodySyntax.Expression)!)
+            var inlinedBody = ((ExpressionSyntax)inliner.Visit(mapping.BodyExpression)!)
                 .WithoutLeadingTrivia()
                 .WithoutTrailingTrivia();
             context.AddUsings(inliner.UsingDirectives.Concat(mapping.UsingDirectives));
@@ -126,7 +126,7 @@ internal static class AdaptationMemberEmitter
             }
 
             var adaptedBody = AdaptedDestinationRewriter.Rewrite(
-                mapping.BodySyntax.Expression,
+                mapping.BodyExpression,
                 inlinedBody,
                 mapping.SemanticModel,
                 mapping.ReturnType,
@@ -140,7 +140,7 @@ internal static class AdaptationMemberEmitter
                 // Without an explicit policy only the expression rewrites null-conditionals, so it needs its own
                 // body, and a receiver that cannot be rewritten must not remove the other companions.
                 var expressionInliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, false, adaptation.ExpressionNullStrategy, details.NullablePolicy);
-                var inlinedExpressionBody = ((ExpressionSyntax)expressionInliner.Visit(mapping.BodySyntax.Expression)!)
+                var inlinedExpressionBody = ((ExpressionSyntax)expressionInliner.Visit(mapping.BodyExpression)!)
                     .WithoutLeadingTrivia()
                     .WithoutTrailingTrivia();
                 if (expressionInliner.UnsafeConditionalReceivers.FirstOrDefault() is { } unsafeExpressionReceiver)
@@ -155,7 +155,7 @@ internal static class AdaptationMemberEmitter
                 else
                 {
                     adaptedExpressionText = PrettyPrinter.Print(AdaptedDestinationRewriter.Rewrite(
-                        mapping.BodySyntax.Expression,
+                        mapping.BodyExpression,
                         inlinedExpressionBody,
                         mapping.SemanticModel,
                         mapping.ReturnType,
@@ -208,7 +208,7 @@ internal static class AdaptationMemberEmitter
                 }
 
                 var updateInliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, true, NullConditionalRewrite.None, details.NullablePolicy);
-                var inlinedUpdateBody = (ExpressionSyntax)updateInliner.Visit(mapping.BodySyntax.Expression)!.WithoutTrivia();
+                var inlinedUpdateBody = (ExpressionSyntax)updateInliner.Visit(mapping.BodyExpression)!.WithoutTrivia();
                 context.AddUsings(updateInliner.UsingDirectives.Concat(mapping.UsingDirectives));
                 if (updateInliner.CircularReferences.Any())
                 {
@@ -220,7 +220,7 @@ internal static class AdaptationMemberEmitter
                 }
 
                 var adaptedUpdateBody = AdaptedDestinationRewriter.Rewrite(
-                    mapping.BodySyntax.Expression,
+                    mapping.BodyExpression,
                     inlinedUpdateBody,
                     mapping.SemanticModel,
                     mapping.ReturnType,

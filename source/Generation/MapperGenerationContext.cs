@@ -39,7 +39,17 @@ internal sealed class MapperGenerationContext(
             Members.AppendLine();
         }
 
-        writeMember(Members);
+        if (MapperType.IsStatic)
+        {
+            writeMember(Members);
+        }
+        else
+        {
+            // The type is the user's own code, so only the generated members are marked as generated.
+            var member = new StringBuilder();
+            writeMember(member);
+            Members.Append(MapperFileEmitter.MarkGenerated(member.ToString()));
+        }
 
         _hasMembers = true;
     }

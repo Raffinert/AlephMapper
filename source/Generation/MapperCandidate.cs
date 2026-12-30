@@ -36,16 +36,16 @@ internal sealed class MapperCandidate : IEquatable<MapperCandidate>
 
     public static bool IsAttributeTarget(SyntaxNode node, CancellationToken _)
     {
-        var containingClass = node switch
-        {
-            ClassDeclarationSyntax classDeclaration => classDeclaration,
-            MethodDeclarationSyntax { Parent: ClassDeclarationSyntax classDeclaration } => classDeclaration,
-            MethodDeclarationSyntax or PropertyDeclarationSyntax when RoslynCompatibility.IsExtensionMember(node) => node.Ancestors().OfType<ClassDeclarationSyntax>().FirstOrDefault(),
-            _ => null
-        };
-
-        return containingClass is not null;
+        return GetMapperDeclaration(node) is not null;
     }
+
+    public static TypeDeclarationSyntax? GetMapperDeclaration(SyntaxNode node) => node switch
+    {
+        MethodDeclarationSyntax or PropertyDeclarationSyntax when RoslynCompatibility.IsExtensionMember(node) =>
+            node.Ancestors().OfType<ClassDeclarationSyntax>().FirstOrDefault(),
+        MethodDeclarationSyntax => MapperDeclarationValidator.AsMapperDeclaration(node.Parent),
+        _ => MapperDeclarationValidator.AsMapperDeclaration(node)
+    };
 
     public static MapperCandidate Create(
         GeneratorAttributeSyntaxContext context,

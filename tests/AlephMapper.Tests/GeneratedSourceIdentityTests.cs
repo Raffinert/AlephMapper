@@ -239,7 +239,7 @@ public class GeneratedSourceIdentityTests
     }
 
     [Test]
-    public async Task Nested_mapper_requires_partial_class_enclosing_types()
+    public async Task Nested_mapper_requires_partial_enclosing_types()
     {
         const string source = """
             using AlephMapper;
@@ -260,10 +260,11 @@ public class GeneratedSourceIdentityTests
             """;
 
         var (_, output, result) = await Generate(source);
-        await Assert.That(result.Diagnostics.Count(d => d.Id == "AM0021")).IsEqualTo(2);
+        await Assert.That(result.Diagnostics.Count(d => d.Id == "AM0021")).IsEqualTo(1);
         await Assert.That(result.Diagnostics.Where(d => d.Id == "AM0021")
-            .All(d => d.GetMessage().Contains("every enclosing type must be a partial class"))).IsTrue();
-        await Assert.That(result.GeneratedSources.Any(s => s.SourceText.ToString().Contains("MapExpression"))).IsFalse();
+            .All(d => d.GetMessage().Contains("every enclosing type must be a partial class, record, or struct"))).IsTrue();
+        await Assert.That(result.GeneratedSources.Count(s => s.SourceText.ToString().Contains("MapExpression"))).IsEqualTo(1);
+        await Assert.That(result.GeneratedSources.Any(s => s.SourceText.ToString().Contains("partial record RecordOuter"))).IsTrue();
         await Assert.That(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)).IsEmpty();
     }
 

@@ -14,7 +14,7 @@ internal sealed class MappingAnalysis(
     string name,
     IReadOnlyList<IParameterSymbol> parameters,
     ITypeSymbol returnType,
-    ArrowExpressionClauseSyntax bodySyntax,
+    ExpressionSyntax bodyExpression,
     SemanticModel semanticModel,
     bool isProjectable,
     bool isUpdatable,
@@ -33,7 +33,7 @@ internal sealed class MappingAnalysis(
     public readonly IReadOnlyList<IParameterSymbol> Parameters = parameters;
     public readonly ITypeSymbol ParamType = parameters[0].Type;
     public readonly ITypeSymbol ReturnType = returnType;
-    public readonly ArrowExpressionClauseSyntax BodySyntax = bodySyntax;
+    public readonly ExpressionSyntax BodyExpression = bodyExpression;
     public readonly SemanticModel SemanticModel = semanticModel;
 
     public readonly bool IsProjectable = isProjectable;

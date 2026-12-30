@@ -130,6 +130,76 @@ public class SemanticRegressionTests
     }
 
     [Test]
+    public async Task Conditional_collection_method_group_translates_in_SQLite()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync();
+        var results = await database.Context.Employees
+            .Where(employee => employee.Id <= 2)
+            .OrderBy(employee => employee.Id)
+            .Select(SemanticRegressionMapper.MapSubordinatesExpression())
+            .ToListAsync();
+
+        await Assert.That(results[0].Subordinates!.Select(subordinate => subordinate.Id)).IsEquivalentTo(new[] { 2 });
+        await Assert.That(results[1].Subordinates!).IsEmpty();
+    }
+
+    [Test]
+    public async Task Conditional_collection_method_group_preserves_null_with_rewrite()
+    {
+        var expression = SemanticRegressionMapper.MapSubordinatesWithNullCheckExpression();
+        var project = expression.Compile();
+
+        await Assert.That(expression.ToString()).DoesNotContain("GetProjection");
+        await Assert.That(project(new Employee { Subordinates = null! }).Subordinates).IsNull();
+        await Assert.That(project(new Employee
+        {
+            Subordinates = [new Employee { Id = 7 }]
+        }).Subordinates!.Select(subordinate => subordinate.Id)).IsEquivalentTo(new[] { 7 });
+    }
+
+    [Test]
+    public async Task Plain_method_group_preserves_overload_binding_with_parameter_variance()
+    {
+        var project = SemanticRegressionMapper.ConvertNullableStringPlainExpression().Compile();
+
+        await Assert.That(project(new SemanticStringReceiver())).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task Chained_conditional_method_group_preserves_overload_binding_with_parameter_variance()
+    {
+        var project = SemanticRegressionMapper.ConvertNullableStringLengthExpression().Compile();
+
+        await Assert.That(project(new SemanticStringReceiver())).IsEqualTo(0);
+        await Assert.That(project(null)).IsNull();
+    }
+
+    [Test]
+    public async Task Conditional_method_group_preserves_overload_binding_with_parameter_variance()
+    {
+        var project = SemanticRegressionMapper.ConvertNullableStringExpression().Compile();
+
+        await Assert.That(project(new SemanticStringReceiver())).IsEqualTo(string.Empty);
+        await Assert.That(project(null)).IsNull();
+    }
+
+    [Test]
+    public async Task Conditional_method_group_preserves_overload_binding_with_return_covariance()
+    {
+        var project = SemanticRegressionMapper.MapCovariantResultExpression().Compile();
+
+        await Assert.That(project(new SemanticStringReceiver())).IsEqualTo("object");
+    }
+
+    [Test]
+    public async Task Conditional_method_group_preserves_declared_return_type_for_null_literal()
+    {
+        var project = SemanticRegressionMapper.MapMatchingResultExpression().Compile();
+
+        await Assert.That(project(new SemanticStringReceiver())).IsEqualTo("object");
+    }
+
+    [Test]
     public async Task Inlined_switch_arm_keeps_cast_coalesce_and_return_conversions()
     {
         var half = SemanticRegressionMapper.CastSwitchArmExpression().Compile();
@@ -363,6 +433,43 @@ public static partial class SemanticRegressionMapper
     private static int MapItem(SemanticItem item) => item.Value;
 
     [Projectable]
+    public static SemanticSubordinatesDto MapSubordinates(Employee source) => new()
+    {
+        Subordinates = source.Subordinates?.Select(SemanticSubordinateDto.GetProjection)
+    };
+
+    [Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite)]
+    public static SemanticSubordinatesDto MapSubordinatesWithNullCheck(Employee source) => new()
+    {
+        Subordinates = source.Subordinates?.Select(SemanticSubordinateDto.GetProjection)
+    };
+
+    [Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite)]
+    public static string? ConvertNullableString(SemanticStringReceiver? receiver) =>
+        receiver?.Use(ConvertObject);
+
+    [Projectable]
+    public static string? ConvertNullableStringPlain(SemanticStringReceiver receiver) =>
+        receiver.Use(ConvertObject);
+
+    [Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite)]
+    public static int? ConvertNullableStringLength(SemanticStringReceiver? receiver) =>
+        receiver?.Use(ConvertObject)!.Length;
+
+    private static string? ConvertObject(object? value) => Convert.ToString(value);
+
+    [Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite)]
+    public static string? MapCovariantResult(SemanticStringReceiver? receiver) =>
+        receiver?.UseResult(NullString);
+
+    [Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite)]
+    public static string? MapMatchingResult(SemanticStringReceiver? receiver) =>
+        receiver?.UseResult(NullObject);
+
+    private static string? NullString(int value) => null;
+    private static object? NullObject(int value) => null;
+
+    [Projectable]
     public static int[] NormalizeTwice(SemanticNormalizationSource source) =>
         source.Items.Select(Normalize).Select(Normalize).ToArray();
 
@@ -415,6 +522,25 @@ public sealed class SemanticNode
 public sealed class SemanticItem
 {
     public int Value { get; set; }
+}
+
+public sealed class SemanticStringReceiver
+{
+    public string? Use(Func<string?, string?> callback) => callback(null);
+
+    public string UseResult(Func<int, object?> callback) => "object";
+    public string UseResult(Func<int, Uri?> callback) => "uri";
+}
+
+public sealed class SemanticSubordinatesDto
+{
+    public IEnumerable<SemanticSubordinateDto>? Subordinates { get; set; }
+}
+
+public sealed partial record SemanticSubordinateDto(int Id)
+{
+    [Projectable]
+    public static SemanticSubordinateDto GetProjection(Employee employee) => new(employee.Id);
 }
 
 public sealed class SemanticArrayDto

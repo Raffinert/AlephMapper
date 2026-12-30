@@ -228,8 +228,8 @@ internal sealed partial class InliningResolver(
         var firstArgExpression = args.Count > 0 ? args[0].Expression : null;
         var isConditionalAccess = node.Parent is ConditionalAccessExpressionSyntax;
 
-        // Handle method-group arguments first (Select(MapToX))
-        if (!isConditionalAccess && firstArgExpression is IdentifierNameSyntax or MemberAccessExpressionSyntax or GenericNameSyntax or QualifiedNameSyntax
+        // Expanding the selector leaves the invocation in place for the null-conditional rewriter.
+        if (firstArgExpression is IdentifierNameSyntax or MemberAccessExpressionSyntax or GenericNameSyntax or QualifiedNameSyntax
             or AliasQualifiedNameSyntax)
         {
             var methodGroup = ResolveMethodGroupSymbol(firstArgExpression);
@@ -256,6 +256,14 @@ internal sealed partial class InliningResolver(
                     var delInvoke = TryGetDelegateInvoke(invokedMethod, 0);
                     if (delInvoke is { Parameters.Length: > 0 } && delInvoke.Parameters.Length == callee.MethodSymbol.Parameters.Length)
                     {
+                        // A target-typed lambda can change overload binding when the signatures differ.
+                        if (!SymbolEqualityComparer.Default.Equals(delInvoke.ReturnType, methodGroup.ReturnType) ||
+                            !delInvoke.Parameters.Select(p => p.Type).SequenceEqual(
+                                methodGroup.Parameters.Select(p => p.Type), SymbolEqualityComparer.Default))
+                        {
+                            return base.VisitInvocationExpression(node);
+                        }
+
                         var lambdaParams = callee.Parameters
                             .Select(p => Parameter(Identifier(p.Name)))
                             .ToArray();
@@ -268,7 +276,7 @@ internal sealed partial class InliningResolver(
                         if (!TryExpandBody(callee, null, out var inlinedBody))
                             return base.VisitInvocationExpression(node);
                         // Lambda parameters intentionally keep the callee's parameter names.
-                        var substitutedBody = PreserveReturnConversion(callee, inlinedBody);
+                        var substitutedBody = PreserveReturnConversion(callee, inlinedBody, includeUntyped: true);
 
                         LambdaExpressionSyntax lambda;
                         if (lambdaParams.Length == 1)
@@ -282,7 +290,7 @@ internal sealed partial class InliningResolver(
                         }
 
                         lambda = lambda.WithArrowToken(lambda.ArrowToken.WithLeadingTrivia(Space).WithTrailingTrivia(Space));
-                        var newArgs = SeparatedList([args[0].WithNameColon(null).WithExpression(lambda)]);
+                        var newArgs = args.Replace(args[0], args[0].WithNameColon(null).WithExpression(lambda));
                         return node.WithExpression(rewrittenReceiver)
                             .WithArgumentList(node.ArgumentList.WithArguments(newArgs));
                     }

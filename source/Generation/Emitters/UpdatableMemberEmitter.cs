@@ -2,6 +2,8 @@ using AlephMapper.Diagnostics;
 using AlephMapper.Helpers;
 using AlephMapper.SyntaxRewriters;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -18,7 +20,7 @@ internal static class UpdatableMemberEmitter
         }
 
         var inliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, true, NullConditionalRewrite.None, details.NullablePolicy);
-        var inlinedBody = inliner.Visit(mapping.BodySyntax.Expression)!.WithoutTrivia();
+        var inlinedBody = inliner.Visit(mapping.BodyExpression)!.WithoutTrivia();
         context.AddUsings(inliner.UsingDirectives.Concat(mapping.UsingDirectives));
         if (inliner.CircularReferences.Any())
         {
@@ -40,9 +42,9 @@ internal static class UpdatableMemberEmitter
         }
 
         var lines = new List<string>();
-        var replacedMethod = mapping.BodySyntax.ReplaceNode(mapping.BodySyntax.Expression, inlinedBody);
+        var updateBody = SyntaxFactory.ArrowExpressionClause((ExpressionSyntax)inlinedBody);
         if (!EmitHelpers.TryBuildUpdateAssignmentsWithInlining(
-                replacedMethod.Expression,
+                updateBody.Expression,
                 "dest",
                 mapping.ReturnType,
                 mapping.ParamType,

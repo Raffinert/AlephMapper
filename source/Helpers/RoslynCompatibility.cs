@@ -53,7 +53,7 @@ internal static class RoslynCompatibility
 #endif
     }
 
-    public static IEnumerable<MemberDeclarationSyntax> GetExtensionMembers(ClassDeclarationSyntax declaration)
+    public static IEnumerable<MemberDeclarationSyntax> GetExtensionMembers(TypeDeclarationSyntax declaration)
     {
 #if ALEPHMAPPER_ROSLYN5
         return declaration.Members.OfType<ExtensionBlockDeclarationSyntax>().SelectMany(block => block.Members);

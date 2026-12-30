@@ -24,13 +24,7 @@ internal static class MapperSourceOutput
     {
         try
         {
-            var mapperDeclaration = attributeContext.TargetNode switch
-            {
-                ClassDeclarationSyntax classDeclaration => classDeclaration,
-                MethodDeclarationSyntax { Parent: ClassDeclarationSyntax classDeclaration } => classDeclaration,
-                MethodDeclarationSyntax or PropertyDeclarationSyntax when RoslynCompatibility.IsExtensionMember(attributeContext.TargetNode) => attributeContext.TargetNode.Ancestors().OfType<ClassDeclarationSyntax>().FirstOrDefault(),
-                _ => null
-            };
+            var mapperDeclaration = MapperCandidate.GetMapperDeclaration(attributeContext.TargetNode);
             var mapperType = attributeContext.TargetSymbol switch
             {
                 INamedTypeSymbol classSymbol => classSymbol,
@@ -59,7 +53,7 @@ internal static class MapperSourceOutput
             }
 
             var mappings = CreateMapperAnalyses(compilation, mapperType, cancellationToken);
-            if (mappings.Count == 0 && !mapperType.GetTypeMembers().Any(RoslynCompatibility.IsExtensionType))
+            if (mappings.Count == 0 && !GetAnnotatedInstanceMethods(mapperType).Any() && !mapperType.GetTypeMembers().Any(RoslynCompatibility.IsExtensionType))
             {
                 return MapperGenerationResult.Empty;
             }
@@ -127,7 +121,7 @@ internal static class MapperSourceOutput
                      .ThenBy(static reference => reference.Span.Start))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (declarationReference.GetSyntax(cancellationToken) is not ClassDeclarationSyntax declaration)
+            if (declarationReference.GetSyntax(cancellationToken) is not TypeDeclarationSyntax declaration)
             {
                 continue;
             }
@@ -140,7 +134,7 @@ internal static class MapperSourceOutput
                 if (extension is not null) mappings.Add(extension);
             }
             foreach (var method in declaration.Members.OfType<MethodDeclarationSyntax>()
-                         .Where(static method => method.ExpressionBody is not null)
+                         .Where(static method => MappingAnalysisFactory.ExtractBodyExpression(method) is not null)
                          .OrderBy(static method => method.SpanStart))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -178,7 +172,7 @@ internal static class MapperSourceOutput
                      .ThenBy(static reference => reference.Span.Start))
         {
             if (declarationReference.GetSyntax(cancellationToken) is not MethodDeclarationSyntax declaration ||
-                declaration.ExpressionBody is null)
+                MappingAnalysisFactory.ExtractBodyExpression(declaration) is null)
             {
                 continue;
             }
@@ -199,7 +193,7 @@ internal static class MapperSourceOutput
         var primaryCandidate = mapperType.DeclaringSyntaxReferences
             .OrderBy(static reference => reference.SyntaxTree.FilePath, StringComparer.Ordinal)
             .ThenBy(static reference => reference.Span.Start)
-            .Select(reference => reference.GetSyntax(cancellationToken) as ClassDeclarationSyntax)
+            .Select(reference => reference.GetSyntax(cancellationToken) as TypeDeclarationSyntax)
             .Where(static declaration => declaration is not null)
             .SelectMany(declaration => GetMapperCandidates(compilation, declaration!, cancellationToken))
             .OrderBy(static current => current.FilePath, StringComparer.Ordinal)
@@ -213,7 +207,7 @@ internal static class MapperSourceOutput
 
     private static IEnumerable<MapperCandidate> GetMapperCandidates(
         Compilation compilation,
-        ClassDeclarationSyntax mapperDeclaration,
+        TypeDeclarationSyntax mapperDeclaration,
         CancellationToken cancellationToken)
     {
         var semanticModel = compilation.GetSemanticModel(mapperDeclaration.SyntaxTree);
@@ -274,6 +268,10 @@ internal static class MapperSourceOutput
             attributeKind);
     }
 
+    private static IEnumerable<IMethodSymbol> GetAnnotatedInstanceMethods(INamedTypeSymbol mapperType) =>
+        mapperType.GetMembers().OfType<IMethodSymbol>()
+            .Where(static method => !method.IsStatic && MappingAnalysisFactory.HasMappingAttribute(method));
+
     private static MapperGenerationResult GenerateMapper(
         INamedTypeSymbol mapperType,
         IReadOnlyList<MappingAnalysis> mappings,
@@ -281,6 +279,11 @@ internal static class MapperSourceOutput
         CancellationToken cancellationToken)
     {
         var context = new MapperGenerationContext(mapperType, catalog);
+        foreach (var method in GetAnnotatedInstanceMethods(mapperType))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.InvalidMapperDeclaration,
+                method.Locations.FirstOrDefault(), method.Name, MapperDeclarationValidator.RequiredStaticMethod));
+        }
         foreach (var extensionType in mapperType.GetTypeMembers().Where(RoslynCompatibility.IsExtensionType))
         foreach (var member in extensionType.GetMembers().Where(s => s is IPropertySymbol || s is IMethodSymbol { MethodKind: MethodKind.Ordinary }))
         {
@@ -318,7 +321,7 @@ internal static class MapperSourceOutput
             UpdatableMemberEmitter.Emit(details, context);
         }
 
-        if (context.Members.Length == 0 && mapperType.GetTypeMembers().Any(RoslynCompatibility.IsExtensionType))
+        if (context.Members.Length == 0 && (!mapperType.IsStatic || mapperType.GetTypeMembers().Any(RoslynCompatibility.IsExtensionType)))
             return new MapperGenerationResult(null, null, context.GetDiagnostics());
         var generatedFile = MapperFileEmitter.Render(context);
         return new MapperGenerationResult(generatedFile.HintName, generatedFile.Source, context.GetDiagnostics());

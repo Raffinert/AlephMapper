@@ -16,7 +16,7 @@ internal sealed partial class InliningResolver
         out ExpressionSyntax body, bool extensionExpansion = false)
     {
         var method = SymbolHelpers.Normalize(mapping.MethodSymbol);
-        body = mapping.BodySyntax.Expression;
+        body = mapping.BodyExpression;
         if (IsCircularReference(method))
         {
             RecordCircularReference(method);
@@ -31,7 +31,7 @@ internal sealed partial class InliningResolver
             {
                 _extensionExpansion = _extensionExpansion || extensionExpansion
             };
-            body = (ExpressionSyntax)child.Visit(mapping.BodySyntax.Expression)!;
+            body = (ExpressionSyntax)child.Visit(mapping.BodyExpression)!;
             return true;
         }
         finally { _context.CallStack.Remove(method); }
@@ -40,7 +40,7 @@ internal sealed partial class InliningResolver
     private ExpressionSyntax PreserveReturnConversion(MappingAnalysis mapping, ExpressionSyntax body, bool includeUntyped = false)
     {
         body = body.WithoutTrivia();
-        var info = mapping.SemanticModel.GetTypeInfo(mapping.BodySyntax.Expression);
+        var info = mapping.SemanticModel.GetTypeInfo(mapping.BodyExpression);
         if ((info.Type is not null || includeUntyped) &&
             SymbolEqualityComparer.Default.Equals(info.ConvertedType, mapping.ReturnType) &&
             !SymbolEqualityComparer.Default.Equals(info.Type, mapping.ReturnType))

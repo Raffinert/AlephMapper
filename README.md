@@ -10,13 +10,80 @@ AlephMapper is a compile-time C# source generator. It turns your handwritten, ex
 [![NuGet Downloads](https://img.shields.io/nuget/dt/AlephMapper.svg)](https://www.nuget.org/packages/AlephMapper)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/Raffinert/AlephMapper/blob/main/LICENSE)
 
+Install it with `dotnet add package AlephMapper`, or see first what it replaces.
+
+## Before and after
+
+A common way to reuse a mapping in EF Core is to call it inside `Select` and add an `Include` for everything it touches:
+
+```csharp
+public static class OrderMapper
+{
+    public static OrderDto ToDto(Order order) => new()
+    {
+        Id = order.Id,
+        Customer = FullName(order.Customer),
+        Total = order.Lines.Sum(LineTotal)
+    };
+
+    private static string FullName(Customer customer) =>
+        customer.FirstName + " " + customer.LastName;
+
+    private static double LineTotal(OrderLine line) =>
+        line.Price * line.Quantity;
+}
+
+var orders = await db.Orders
+    .Include(o => o.Customer)
+    .Include(o => o.Lines)
+    .Select(o => OrderMapper.ToDto(o))
+    .ToListAsync();
+```
+
+EF Core cannot see inside `ToDto`, so it loads whole entities and maps them on the client. Without lazy loading, forgetting `Include(o => o.Lines)` silently returns `Total = 0`.
+
+**With AlephMapper**, make the class `partial`, add `[Projectable]`, and drop the `Include` calls:
+
+```csharp
+public static partial class OrderMapper
+{
+    [Projectable]
+    public static OrderDto ToDto(Order order) => new()
+    // ... same mapping and helpers as above
+}
+
+var orders = await db.Orders
+    .Select(OrderMapper.ToDtoExpression())
+    .ToListAsync();
+```
+
+The helpers are inlined into the generated expression, so the database reads only what the DTO needs. This is the SQL from EF Core 11 with SQLite:
+
+```sql
+SELECT "o"."Id", "c"."FirstName" || ' ' || "c"."LastName" AS "Customer", (
+    SELECT COALESCE(SUM("o0"."Price" * CAST("o0"."Quantity" AS REAL)), 0.0)
+    FROM "OrderLine" AS "o0"
+    WHERE "o"."Id" = "o0"."OrderId") AS "Total"
+FROM "Orders" AS "o"
+INNER JOIN "Customer" AS "c" ON "o"."CustomerId" = "c"."Id"
+```
+
+| Approach | What remains |
+| --- | --- |
+| `Include` and a method call in `Select` | Unneeded columns, and wrong data when an `Include` is forgotten |
+| Handwritten expression | Two copies of the mapping, one with every helper expanded |
+| Expression compiled for in-memory use | One copy, but opaque stack traces and logic repeated between expressions |
+| **AlephMapper** | One ordinary method; the expression is generated |
+
+[Why AlephMapper](https://github.com/Raffinert/AlephMapper/blob/main/docs/why-alephmapper.md) walks through all four with code.
+
 ## Quick start
 
 ```shell
 dotnet add package AlephMapper
 ```
 
-Add `[Projectable]` to a `static`, expression-bodied method in a `static partial` class:
+Add `[Projectable]` to a `static` method with a single-expression body in a `partial` type, such as a mapper class or [the DTO itself](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md#mappings-declared-on-a-dto):
 
 ```csharp
 using AlephMapper;
@@ -167,6 +234,28 @@ public static partial class PersonMapper
 
 The generated expression contains `person.Address != null ? person.Address.City : null`. The check repeats the receiver, so a receiver that cannot be repeated safely, such as `people.FirstOrDefault()?.Name`, reports `AM0016` and its companion is not generated. Use `NullConditionalRewrite.Ignore` to remove `?.` instead, for example when the provider handles null navigations itself. Before 0.10.0, `Ignore` was the default. See [advanced usage](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md) for the null policies and their limits.
 
+## How it compares
+
+These libraries overlap, but start from different places. The main question is what you want to write by hand.
+
+| Library | You write | EF Core projection | Update an existing object |
+| --- | --- | --- | --- |
+| **AlephMapper** | The mapping, as an ordinary C# method | Generated from that method; pass it to `Select` | `[Updatable]` generates an overload from the same method |
+| [Mapperly](https://github.com/riok/mapperly) | A partial method declaration, plus configuration where members differ | Generated `IQueryable<T>` or `Expression<Func<...>>` mapping; can inline expression-bodied custom methods | Yes, through a separately declared method |
+| [Facet](https://github.com/Tim-Maes/Facet) | An attribute that selects members; the DTO itself is generated | Generated `Projection` expression | Yes, through extension packages |
+| [Projectables](https://github.com/EFNext/EntityFrameworkCore.Projectables) | Computed properties, methods, and constructors | Calls inside a query are expanded at runtime after `UseProjectables()` | Not a documented feature |
+| [ExpressiveSharp](https://github.com/EFNext/ExpressiveSharp) | Computed members and queries in modern C# | Members are expanded at runtime, with EF Core integration available | Not a documented feature |
+
+**Choose AlephMapper** when you want to keep explicit mapping code and reuse it for projections and updates.
+
+**Choose something else** when:
+
+- **You want members matched by name.** Mapperly does this and reports members it could not map. AlephMapper maps only what you assign and does not warn about a forgotten DTO property.
+- **You do not want to write DTOs.** Facet generates them from your domain model.
+- **You want to call computed members directly inside any query.** Projectables and its successor ExpressiveSharp do this. With AlephMapper, you pass a generated expression to the query explicitly.
+
+Compared with each project's public documentation in December 2026. Corrections are welcome as [issues](https://github.com/Raffinert/AlephMapper/issues).
+
 ## AI agent skill
 
 Use the portable skill to help coding agents apply the correct generated APIs and expansion rules:
@@ -179,6 +268,7 @@ The skill is stored in [`.agents/skills/alephmapper/`](https://github.com/Raffin
 
 ## Documentation
 
+- [Why AlephMapper: one mapping, four approaches](https://github.com/Raffinert/AlephMapper/blob/main/docs/why-alephmapper.md)
 - [Installation, compiler compatibility, and package references](https://github.com/Raffinert/AlephMapper/blob/main/docs/installation-and-compatibility.md)
 - [Generated API reference and runnable examples](https://github.com/Raffinert/AlephMapper/blob/main/docs/generated-api-reference.md)
 - [Diagnostic catalog](https://github.com/Raffinert/AlephMapper/blob/main/docs/diagnostics.md)

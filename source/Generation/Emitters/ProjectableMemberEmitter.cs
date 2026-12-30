@@ -16,7 +16,7 @@ internal static class ProjectableMemberEmitter
         }
 
         var inliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, false, mapping.NullStrategy, details.NullablePolicy);
-        var inlinedBody = inliner.Visit(mapping.BodySyntax.Expression)!
+        var inlinedBody = inliner.Visit(mapping.BodyExpression)!
             .WithoutLeadingTrivia()
             .WithoutTrailingTrivia();
         context.AddUsings(inliner.UsingDirectives.Concat(mapping.UsingDirectives));

@@ -43,7 +43,7 @@ internal static class AdaptationValidator
         }
 
         var destinationCreations = GetDestinationCreations(
-            mapping.BodySyntax.Expression,
+            mapping.BodyExpression,
             mapping.SemanticModel,
             mapping.ReturnType).ToArray();
         var hasInlinedDestinationCreation = inlinedBody.GetAnnotatedNodes(SyntaxRewriters.InliningResolver.InlinedReturnCreationAnnotation).Any();
@@ -62,7 +62,7 @@ internal static class AdaptationValidator
                 DiagnosticDescriptors.AdaptUnsupportedSyntax,
                 location,
                 mapping.MethodSymbol.Name,
-                mapping.BodySyntax.Expression.Kind()));
+                mapping.BodyExpression.Kind()));
             isValid = false;
         }
         else if (FindIncompatibleConstructor(destinationCreations, adaptation.DestinationType,
@@ -76,7 +76,7 @@ internal static class AdaptationValidator
             isValid = false;
         }
 
-        var sourcePaths = CollectSourceMemberPaths(mapping.BodySyntax.Expression, mapping.SemanticModel, mapping.Parameters[0]);
+        var sourcePaths = CollectSourceMemberPaths(mapping.BodyExpression, mapping.SemanticModel, mapping.Parameters[0]);
         foreach (var path in sourcePaths)
         {
             if (!TryResolveReadablePath(adaptation.SourceType, path, out _))

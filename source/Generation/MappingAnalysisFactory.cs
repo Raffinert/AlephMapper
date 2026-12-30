@@ -18,15 +18,10 @@ internal static class MappingAnalysisFactory
         MethodDeclarationSyntax methodDeclaration,
         CancellationToken cancellationToken)
     {
-        if (methodDeclaration.Parent is not ClassDeclarationSyntax classDeclaration ||
-            !classDeclaration.Modifiers.Any(static modifier => modifier.IsKind(SyntaxKind.StaticKeyword)))
-        {
-            return null;
-        }
-
-        var classSymbol = semanticModel.GetDeclaredSymbol(classDeclaration, cancellationToken);
-        var methodSymbol = semanticModel.GetDeclaredSymbol(methodDeclaration, cancellationToken);
-        if (classSymbol == null || methodSymbol == null || methodSymbol.Parameters.Length == 0)
+        if (MapperDeclarationValidator.AsMapperDeclaration(methodDeclaration.Parent) is null ||
+            semanticModel.GetDeclaredSymbol(methodDeclaration, cancellationToken) is not
+                { IsStatic: true, Parameters.Length: > 0, ContainingType: { } classSymbol } methodSymbol ||
+            !IsMapper(classSymbol))
         {
             return null;
         }
@@ -52,6 +47,20 @@ internal static class MappingAnalysisFactory
             ExtractUsingDirectives(methodDeclaration),
             GetAdaptations(methodSymbol));
     }
+
+    /// <summary>
+    /// Every static class can provide mappings and helpers. Other types are ordinary code whose static methods,
+    /// such as factories that call private constructors, stay as calls unless the type opts in with an attribute.
+    /// </summary>
+    private static bool IsMapper(INamedTypeSymbol type) =>
+        type.IsStatic ||
+        ((HasMappingAttribute(type) || type.GetMembers().Any(static member => member is IMethodSymbol && HasMappingAttribute(member))) &&
+         MapperDeclarationValidator.IsEligible(type));
+
+    internal static bool HasMappingAttribute(ISymbol symbol) =>
+        SymbolHelpers.HasAttribute(symbol, typeof(ProjectableAttribute).FullName) ||
+        SymbolHelpers.HasAttribute(symbol, typeof(UpdatableAttribute).FullName) ||
+        SymbolHelpers.HasAttribute(symbol, typeof(AdaptAttribute).FullName);
 
     internal static string? ExtensionUnsupportedReason(ISymbol member, bool requirePartial = true)
     {
@@ -88,7 +97,7 @@ internal static class MappingAnalysisFactory
         var receiver = RoslynCompatibility.GetExtensionReceiver(member.ContainingType)!;
         var outer = member.ContainingType.ContainingType;
         var method = member as IMethodSymbol ?? ((IPropertySymbol)member).GetMethod!;
-        var body = syntax is MethodDeclarationSyntax m ? m.ExpressionBody! : ((PropertyDeclarationSyntax)syntax).ExpressionBody!;
+        var body = syntax is MethodDeclarationSyntax m ? m.ExpressionBody!.Expression : ((PropertyDeclarationSyntax)syntax).ExpressionBody!.Expression;
         return new MappingAnalysis(outer, method, member.Name,
             new[] { receiver }.Concat(method.Parameters).ToArray(), method.ReturnType, body, model,
             SymbolHelpers.HasAttribute(member, typeof(ProjectableAttribute).FullName) || SymbolHelpers.HasAttribute(outer, typeof(ProjectableAttribute).FullName),
@@ -166,9 +175,17 @@ internal static class MappingAnalysisFactory
         return value is int intValue ? (CollectionPropertiesPolicy)intValue : null;
     }
 
-    private static ArrowExpressionClauseSyntax? ExtractBodyExpression(MethodDeclarationSyntax methodDeclaration)
+    /// <summary>Returns the expression of an <c>=> expression</c> or <c>{ return expression; }</c> body.</summary>
+    internal static ExpressionSyntax? ExtractBodyExpression(MethodDeclarationSyntax methodDeclaration)
     {
-        return methodDeclaration.ExpressionBody;
+        if (methodDeclaration.ExpressionBody is { } expressionBody)
+            return expressionBody.Expression;
+
+        return methodDeclaration.Body is { Statements.Count: 1 } block &&
+               block.Statements[0] is ReturnStatementSyntax { Expression: { } expression and not RefExpressionSyntax } &&
+               !methodDeclaration.Modifiers.Any(SyntaxKind.AsyncKeyword)
+            ? expression
+            : null;
     }
 
     private static IReadOnlyList<string> ExtractUsingDirectives(SyntaxNode node)
