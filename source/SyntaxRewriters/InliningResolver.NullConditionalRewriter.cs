@@ -73,11 +73,6 @@ internal partial class InliningResolver
             return RestoreNullableValueType(node, access);
         }
 
-        if (CurrentTarget == GenerationTarget.Expression)
-        {
-            access = PreserveNullCheckOfProperty(node, access);
-        }
-
         return CreateConditional(node,
             BinaryExpression(
                 SyntaxKind.NotEqualsExpression,
@@ -142,33 +137,6 @@ internal partial class InliningResolver
                     .WithLeadingTrivia(Space)
                     .WithTrailingTrivia(Space),
                 nullBranch.WithLeadingTrivia(Space)));
-    }
-
-    /// <summary>
-    /// EF Core drops the check from <c>A != null ? A.Items.Count : null</c>, because only properties follow the
-    /// receiver, and returns 0 for a missing object. <c>A.Date.HasValue</c> has the same problem. Equivalent code that
-    /// is not a property keeps the check.
-    /// </summary>
-    private ExpressionSyntax PreserveNullCheckOfProperty(ConditionalAccessExpressionSyntax node, ExpressionSyntax access)
-    {
-        if (access.WithoutTrivia() is not MemberAccessExpressionSyntax property)
-        {
-            return access;
-        }
-
-        if (NullConditionalAnalyzer.EndsWithCollectionCount(node.WhenNotNull, model))
-        {
-            return InvocationExpression(
-                ParseExpression("global::System.Linq.Enumerable.Count"),
-                ArgumentList(SingletonSeparatedList(Argument(property.Expression))));
-        }
-
-        return NullConditionalAnalyzer.EndsWithHasValue(node.WhenNotNull, model)
-            ? BinaryExpression(
-                SyntaxKind.NotEqualsExpression,
-                property.Expression.WithTrailingTrivia(Space),
-                LiteralExpression(SyntaxKind.NullLiteralExpression).WithLeadingTrivia(Space))
-            : access;
     }
 
     /// <summary>

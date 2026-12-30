@@ -150,7 +150,7 @@ Why the two cases differ:
 - **Member paths in predicates do not.** SQL already returns NULL for `person.Address?.Country?.Name` when an object is missing. The check would add a `CASE` expression to the `WHERE` clause without changing the matched rows.
 - **Other values in predicates do.** `order.Customer?.Orders.Any() == false` is `false` in C# for an order without a customer, but SQL finds no orders and returns the row. The same applies to counts, method calls such as `StartsWith`, and `HasValue`, so `Auto` keeps the check for them.
 
-EF Core removes a null check when only properties follow the receiver. To keep it, `Rewrite` generates `Enumerable.Count(items)` for `items.Count` and `value != null` for `value.HasValue`.
+The generated check for `Count` and `HasValue` is correct C#, but [EF Core removes it](#known-limitation-count-and-hasvalue-in-ef-core).
 
 Keep in mind:
 
@@ -174,6 +174,22 @@ Unlike an ordinary static method call, this skips invocation for a null receiver
 Your own methods, indexers and object creation are rejected with `AM0016`, for example `GetAddress()?.ToDto()`. The same applies to other method calls, indexers and object creation in the lambdas of a LINQ query, unless AlephMapper inlines the method, and to a delegate or method group passed instead of a lambda.
 
 For a simple member, EF Core translates a repeated LINQ query to a single subquery. For a nested object, each selected member already needs its own subquery, and the check adds an `EXISTS`. When a compiled expression runs in memory, the query is evaluated twice.
+
+In memory, a sequence before `?.` must therefore return the same items every time it is read. Collections, LINQ queries over them, and ordinary iterator methods do. A sequence that consumes its source, such as `BlockingCollection<T>.GetConsumingEnumerable()` or an iterator over an open `StreamReader`, does not: `source.Items.FirstOrDefault()?.Name` can return the second item, or throw when there is none. Copy such a sequence to a list before mapping, or call the original method.
+
+### Known limitation: `Count` and `HasValue` in EF Core
+
+For `order.Customer?.Orders.Count`, AlephMapper generates `order.Customer != null ? order.Customer.Orders.Count : null`. EF Core removes a null check when only properties follow it, because a missing row gives NULL for every column. But `Count` becomes `COUNT(*)`, which is never NULL, so the query returns `0` instead of `null` for an order without a customer. In `Where`, `order.Customer?.Orders.Count == 0` also returns such orders. `HasValue` has the same problem and returns `false`.
+
+Compiled expressions are not affected. For queries, write the mapping so that the check is kept:
+
+| Instead of | Write |
+| --- | --- |
+| `order.Customer?.Orders.Count` | `order.Customer?.Orders.Count()` |
+| `order.Customer?.BirthDate.HasValue` | `order.Customer == null ? null : order.Customer.BirthDate != null` |
+| `order.Customer?.BirthDate.HasValue == false` in a predicate | `order.Customer != null && order.Customer.BirthDate == null` |
+
+`Count()` is a method call, so EF Core keeps the check. If the code analysis rule CA1829 suggests the `Count` property instead, suppress it for that line.
 
 `None` deliberately does not silently inline through an unsupported conditional extension call.
 

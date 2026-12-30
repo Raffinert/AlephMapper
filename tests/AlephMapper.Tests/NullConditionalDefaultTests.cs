@@ -306,11 +306,15 @@ public class NullConditionalDefaultTests
     }
 
     [Test]
-    public async Task Null_check_counts_items_with_the_LINQ_method()
+    [Arguments("person.Address?.Nearby.Count == 0", "person.Address.Nearby.Count)")]
+    [Arguments("person.Address?.Nearby.Count() == 0", "person.Address.Nearby.Count())")]
+    [Arguments("person.Address?.Built.HasValue == false", "person.Address.Built.HasValue)")]
+    public async Task Null_check_keeps_the_value_as_written(string value, string expected)
     {
-        var expression = await GeneratePredicate("person.Address?.Nearby.Count == 0");
+        var expression = await GeneratePredicate(value);
 
-        await Assert.That(expression).Contains("global::System.Linq.Enumerable.Count(person.Address.Nearby)");
+        await Assert.That(expression).Contains("person.Address != null");
+        await Assert.That(expression).Contains(expected);
     }
 
     [Test]

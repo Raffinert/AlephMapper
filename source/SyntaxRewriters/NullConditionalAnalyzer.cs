@@ -78,17 +78,6 @@ internal static class NullConditionalAnalyzer
         type is INamedTypeSymbol { Name: "Expression", IsGenericType: true } &&
         type.ContainingNamespace.ToDisplayString() == "System.Linq.Expressions";
 
-    /// <summary>Returns whether the value is the number of items that a collection reports in its own property.</summary>
-    public static bool EndsWithCollectionCount(ExpressionSyntax whenNotNull, SemanticModel model) =>
-        whenNotNull is MemberBindingExpressionSyntax or MemberAccessExpressionSyntax &&
-        model.GetSymbolInfo(whenNotNull).Symbol is IPropertySymbol { Name: "Count" } property &&
-        property.ContainingType.AllInterfaces.Concat([property.ContainingType])
-            .Count(type => type.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T) == 1;
-
-    public static bool EndsWithHasValue(ExpressionSyntax whenNotNull, SemanticModel model) =>
-        whenNotNull is MemberBindingExpressionSyntax or MemberAccessExpressionSyntax &&
-        IsHasValue(model.GetSymbolInfo(whenNotNull).Symbol);
-
     private static bool IsHasValue(ISymbol? symbol) =>
         symbol is IPropertySymbol { Name: "HasValue" } && IsNullableValueType(symbol.ContainingType);
 
