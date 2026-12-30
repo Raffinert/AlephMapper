@@ -4,13 +4,27 @@ using AlephMapper.Diagnostics;
 using AlephMapper.Models;
 using AlephMapper.SyntaxRewriters;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using System.Linq;
 
 namespace AlephMapper.Generation.Emitters;
 
-/// <summary>Converts the problems found while inlining a body to diagnostics. Each method returns the first problem.</summary>
-internal static class InliningDiagnostics
+/// <summary>Finds the problems that prevent a companion from being generated. Each method returns the first problem.</summary>
+internal static class CompanionDiagnostics
 {
+    /// <summary>Finds a requested name that cannot be used for a method of the mapper.</summary>
+    public static Diagnostic? FindInvalidName(string name, MappingAnalysis mapping, Location? location)
+    {
+        var reason = !SyntaxFacts.IsValidIdentifier(name) || SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None
+            ? $"'{name}' is not a valid method name"
+            : name == mapping.ContainingType.Name
+                ? $"'{name}' is the name of the containing type"
+                : null;
+        return reason is null
+            ? null
+            : Diagnostic.Create(DiagnosticDescriptors.InvalidGeneratedName, location, mapping.Name, reason);
+    }
+
     /// <summary>Finds a helper that cannot be inlined into any kind of member.</summary>
     public static Diagnostic? FindHelperProblem(
         InliningResolver inliner, MappingAnalysis mapping, DiagnosticDescriptor circularDescriptor)

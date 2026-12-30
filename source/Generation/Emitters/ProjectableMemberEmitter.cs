@@ -15,6 +15,12 @@ internal static class ProjectableMemberEmitter
             return;
         }
 
+        if (CompanionDiagnostics.FindInvalidName(mapping.ProjectionName, mapping, mapping.MemberSymbol.Locations.FirstOrDefault()) is { } invalidName)
+        {
+            context.ReportDiagnostic(invalidName);
+            return;
+        }
+
         var options = new InliningOptions(
             GenerationTarget.Expression, mapping.NullStrategy, mapping.ReturnType, details.NullablePolicy);
         var inliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, options);
@@ -23,16 +29,16 @@ internal static class ProjectableMemberEmitter
             .WithoutTrailingTrivia();
         context.AddUsings(inliner.UsingDirectives.Concat(mapping.UsingDirectives));
 
-        var problem = InliningDiagnostics.FindHelperProblem(inliner, mapping, DiagnosticDescriptors.ProjectableCircularReferences) ??
-                      InliningDiagnostics.FindLoweringProblem(inliner, mapping) ??
-                      InliningDiagnostics.FindPreservedNullConditional(inliner, mapping);
+        var problem = CompanionDiagnostics.FindHelperProblem(inliner, mapping, DiagnosticDescriptors.ProjectableCircularReferences) ??
+                      CompanionDiagnostics.FindLoweringProblem(inliner, mapping) ??
+                      CompanionDiagnostics.FindPreservedNullConditional(inliner, mapping);
         if (problem is not null)
         {
             context.ReportDiagnostic(problem);
             return;
         }
 
-        var expressionMethodName = mapping.Name + "Expression";
+        var expressionMethodName = mapping.ProjectionName;
         var signature = MethodSignature.Build(expressionMethodName, mapping.Parameters.Skip(1).Select(p => p.Type), mapping.MethodSymbol.Arity);
         if (!context.MemberSignatures.TryReserve([signature], out var conflict))
         {

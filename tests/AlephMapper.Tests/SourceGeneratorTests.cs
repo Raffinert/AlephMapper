@@ -143,7 +143,7 @@ public class SourceGeneratorTests
             await Assert.That(mapperSource).DoesNotContain("#nullable enable");
             await Assert.That(mapperSource.Contains("string? prefix", StringComparison.Ordinal)).IsEqualTo(testCase.ExpectedGeneratedAnnotated);
             await Assert.That(mapperSource).Contains("MapExpression");
-            await Assert.That(mapperSource).Contains("MapEmployeeExpression");
+            await Assert.That(mapperSource).Contains(">> MapEmployee(");
             await Assert.That(mapperSource).Contains("MapEmployee(");
         }
     }
@@ -1063,7 +1063,7 @@ public class SourceGeneratorTests
             """;
 
         var generatedSources = await AssertAdaptedOutputCompiles(source, "AdaptedPredicate");
-        var generatedSource = generatedSources.Single(sourceText => sourceText.Contains("HasAlternateValueExpression"));
+        var generatedSource = generatedSources.Single(sourceText => sourceText.Contains(">> HasAlternateValue("));
 
         await Assert.That(generatedSource).Contains(
             "item => item.Metadata.Value == expectedValue;");
@@ -1169,7 +1169,7 @@ public class SourceGeneratorTests
             """;
 
         var generatedSources = await AssertAdaptedOutputCompiles(source, "NullConditionalAdapt");
-        var generatedSource = generatedSources.Single(sourceText => sourceText.Contains("MapEmployeeExpression"));
+        var generatedSource = generatedSources.Single(sourceText => sourceText.Contains(">> MapEmployee("));
 
         await Assert.That(generatedSource).DoesNotContain("?.");
         await Assert.That(generatedSource).Contains("source.Address != null");
@@ -1204,7 +1204,7 @@ public class SourceGeneratorTests
             """;
 
         var generatedSources = await AssertAdaptedOutputCompiles(source, "NullConditionalExtensionAdapt");
-        var generatedSource = generatedSources.Single(sourceText => sourceText.Contains("MapEmployeeExpression"));
+        var generatedSource = generatedSources.Single(sourceText => sourceText.Contains(">> MapEmployee("));
 
         await Assert.That(generatedSource).DoesNotContain("?.");
         await Assert.That(generatedSource).DoesNotContain(".ToDto(");
@@ -1242,7 +1242,7 @@ public class SourceGeneratorTests
             """;
 
         var generatedSources = await AssertAdaptedOutputCompiles(source, "NullConditionalRootExtensionAdapt");
-        var generatedSource = generatedSources.Single(sourceText => sourceText.Contains("MapEmployeeExpression"));
+        var generatedSource = generatedSources.Single(sourceText => sourceText.Contains(">> MapEmployee("));
 
         await Assert.That(generatedSource).DoesNotContain("?.");
         await Assert.That(generatedSource).DoesNotContain("MapNonNullPerson");
@@ -1355,7 +1355,7 @@ public class SourceGeneratorTests
             """;
 
         var generatedSources = await AssertAdaptedOutputCompiles(source, "ComplexNullConditionalRootExtensionAdapt");
-        var generatedSource = generatedSources.Single(sourceText => sourceText.Contains("MapInputToReadOnlyItemExpression"));
+        var generatedSource = generatedSources.Single(sourceText => sourceText.Contains(">> MapInputToReadOnlyItem("));
 
         await Assert.That(generatedSource).DoesNotContain("?.");
         await Assert.That(generatedSource).DoesNotContain("MapNonNullInputToItem");
@@ -1414,7 +1414,7 @@ public class SourceGeneratorTests
             """;
 
         var generatedSources = await AssertAdaptedOutputCompiles(source, "LambdaOuterAssignmentTypeAdapt");
-        var generatedSource = generatedSources.Single(sourceText => sourceText.Contains("MapEmployeeExpression"));
+        var generatedSource = generatedSources.Single(sourceText => sourceText.Contains(">> MapEmployee("));
 
         await Assert.That(generatedSource).DoesNotContain("new string");
         await Assert.That(generatedSource).Contains("new global::Fixture.Mapper.DescriptionWithOrder");
@@ -1460,7 +1460,7 @@ public class SourceGeneratorTests
             """;
 
         var generatedSources = await AssertAdaptedOutputCompiles(source, "AnonymousObjectFluentChainAdapt");
-        var generatedSource = generatedSources.Single(sourceText => sourceText.Contains("MapEmployeeExpression"));
+        var generatedSource = generatedSources.Single(sourceText => sourceText.Contains(">> MapEmployee("));
 
         await Assert.That(generatedSource).DoesNotContain("new\r\n        {");
         await Assert.That(generatedSource).DoesNotContain("new\n        {");

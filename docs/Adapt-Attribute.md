@@ -106,13 +106,13 @@ PersonDto person = PersonMapper.MapPerson(personSource, currentYear);
 | `AdaptGeneration.Update` | An overload that updates an existing destination instance. |
 | `AdaptGeneration.Map | AdaptGeneration.Expression` | Both members; this is the default. |
 
-`Name` is the generated base name.
+`Name` is the exact name of every generated method. They are overloads with different parameters.
 
 ```csharp
 [Adapt(typeof(Employee), typeof(EmployeeDto), Name = "MapEmployee")]
 ```
 
-This produces `MapEmployee(...)` and `MapEmployeeExpression()` when the default mode is used.
+This produces `MapEmployee(employee)` and `MapEmployee()`, which returns the expression, when the default mode is used.
 
 To generate an adapted update overload, include `Update`:
 
@@ -166,7 +166,7 @@ public static EmployeeDto MapEmployee(Employee source, int currentYear) =>
         YearsActive = currentYear - source.StartYear
     };
 
-public static Expression<Func<Employee, EmployeeDto>> MapEmployeeExpression(int currentYear) =>
+public static Expression<Func<Employee, EmployeeDto>> MapEmployee(int currentYear) =>
     source => new EmployeeDto
     {
         Id = source.Id,

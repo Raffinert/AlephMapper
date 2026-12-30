@@ -57,6 +57,14 @@ internal static class AdaptationMemberEmitter
             return;
         }
 
+        // The generated members are overloads: each of them has a different number of parameters.
+        var name = string.IsNullOrWhiteSpace(adaptation.GeneratedName) ? mapping.Name : adaptation.GeneratedName!;
+        if (CompanionDiagnostics.FindInvalidName(name, mapping, GetLocation(mapping, adaptation)) is { } invalidName)
+        {
+            context.ReportDiagnostic(invalidName);
+            return;
+        }
+
         if (!adaptationPairs.Add(MethodSignature.Build("", [adaptation.SourceType, adaptation.DestinationType])))
         {
             context.ReportDiagnostic(Diagnostic.Create(
@@ -72,9 +80,9 @@ internal static class AdaptationMemberEmitter
         // Their update method uses the ordinary C# body, so problems with lowering do not affect them.
         var methodInliner = CreateInliner(details, adaptation, GenerationTarget.Method, context);
         var methodBody = Inline(methodInliner, mapping, context);
-        var problem = InliningDiagnostics.FindHelperProblem(methodInliner, mapping, DiagnosticDescriptors.AdaptCircularHelper) ??
-                      (generateMap || generateExpression ? InliningDiagnostics.FindLoweringProblem(methodInliner, mapping) : null) ??
-                      (generateExpression ? InliningDiagnostics.FindPreservedNullConditional(methodInliner, mapping) : null);
+        var problem = CompanionDiagnostics.FindHelperProblem(methodInliner, mapping, DiagnosticDescriptors.AdaptCircularHelper) ??
+                      (generateMap || generateExpression ? CompanionDiagnostics.FindLoweringProblem(methodInliner, mapping) : null) ??
+                      (generateExpression ? CompanionDiagnostics.FindPreservedNullConditional(methodInliner, mapping) : null);
         if (problem is not null)
         {
             context.ReportDiagnostic(problem);
@@ -93,16 +101,14 @@ internal static class AdaptationMemberEmitter
             expressionBody = Inline(expressionInliner, mapping, context);
 
             // A receiver that cannot be repeated in the expression must not remove the other companions.
-            if (InliningDiagnostics.FindLoweringProblem(expressionInliner, mapping) is { } expressionProblem)
+            if (CompanionDiagnostics.FindLoweringProblem(expressionInliner, mapping) is { } expressionProblem)
             {
                 context.ReportDiagnostic(expressionProblem);
                 generateExpression = false;
             }
         }
 
-        var name = string.IsNullOrWhiteSpace(adaptation.GeneratedName) ? mapping.Name : adaptation.GeneratedName!;
-        var expressionName = name + "Expression";
-        if (!TryReserveSignatures(mapping, adaptation, name, expressionName, generateMap, generateExpression, generateUpdate, context))
+        if (!TryReserveSignatures(mapping, adaptation, name, generateMap, generateExpression, generateUpdate, context))
         {
             return;
         }
@@ -122,7 +128,7 @@ internal static class AdaptationMemberEmitter
         if (generateExpression)
         {
             var body = PrettyPrinter.Print(RewriteDestination(details, adaptation, expressionBody!, destinationTypeName), 2);
-            EmitExpressionMember(details, expressionName, sourceTypeName + ", " + destinationTypeName, body, context);
+            EmitExpressionMember(details, name, sourceTypeName + ", " + destinationTypeName, body, context);
         }
 
         if (generateUpdate)
@@ -135,7 +141,6 @@ internal static class AdaptationMemberEmitter
         MappingAnalysis mapping,
         AdaptationAnalysis adaptation,
         string name,
-        string expressionName,
         bool generateMap,
         bool generateExpression,
         bool generateUpdate,
@@ -145,7 +150,7 @@ internal static class AdaptationMemberEmitter
         var parameterTypes = new[] { adaptation.SourceType }.Concat(extraParameterTypes).ToArray();
         var signatures = new List<MethodSignature>();
         if (generateMap) signatures.Add(MethodSignature.Build(name, parameterTypes));
-        if (generateExpression) signatures.Add(MethodSignature.Build(expressionName, extraParameterTypes));
+        if (generateExpression) signatures.Add(MethodSignature.Build(name, extraParameterTypes));
         if (generateUpdate) signatures.Add(MethodSignature.Build(name, parameterTypes.Append(adaptation.DestinationType)));
         if (context.MemberSignatures.TryReserve(signatures, out var conflict))
         {

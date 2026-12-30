@@ -43,6 +43,7 @@ internal static class MappingAnalysisFactory
             HasAttribute(classSymbol, methodSymbol, typeof(ProjectableAttribute).FullName),
             HasAttribute(classSymbol, methodSymbol, typeof(UpdatableAttribute).FullName),
             GetNullStrategy(methodSymbol) ?? GetNullStrategy(classSymbol) ?? NullConditionalRewrite.Auto,
+            GetProjectionName(methodSymbol, classSymbol),
             GetCollectionPropertiesPolicy(methodSymbol) ?? GetCollectionPropertiesPolicy(classSymbol) ?? CollectionPropertiesPolicy.Skip,
             ExtractUsingDirectives(methodDeclaration),
             GetAdaptations(methodSymbol));
@@ -103,6 +104,7 @@ internal static class MappingAnalysisFactory
             SymbolHelpers.HasAttribute(member, typeof(ProjectableAttribute).FullName) || SymbolHelpers.HasAttribute(outer, typeof(ProjectableAttribute).FullName),
             member is IMethodSymbol && SymbolHelpers.HasAttribute(member, typeof(UpdatableAttribute).FullName),
             GetNullStrategy(member) ?? GetNullStrategy(outer) ?? NullConditionalRewrite.Auto,
+            GetProjectionName(member, outer),
             member is IMethodSymbol ? GetCollectionPropertiesPolicy(member) ?? CollectionPropertiesPolicy.Skip : CollectionPropertiesPolicy.Skip,
             ExtractUsingDirectives(syntax), member is IMethodSymbol ? GetAdaptations(method) : [], member, receiver);
     }
@@ -157,12 +159,24 @@ internal static class MappingAnalysisFactory
         return adaptations;
     }
 
+    private static string GetProjectionName(ISymbol member, INamedTypeSymbol mapper)
+    {
+        if (GetProjectableArgument(member, nameof(ProjectableAttribute.Name)) is string name && !string.IsNullOrWhiteSpace(name))
+        {
+            return name;
+        }
+
+        var naming = GetProjectableArgument(member, nameof(ProjectableAttribute.Naming)) ??
+                     GetProjectableArgument(mapper, nameof(ProjectableAttribute.Naming));
+        return naming is (int)ExpressionNaming.SameName ? member.Name : member.Name + "Expression";
+    }
+
+    private static object? GetProjectableArgument(ISymbol symbol, string argumentName) =>
+        SymbolHelpers.GetAttributeArgumentValue(symbol, typeof(ProjectableAttribute).FullName, argumentName);
+
     private static NullConditionalRewrite? GetNullStrategy(ISymbol symbol)
     {
-        var value = SymbolHelpers.GetAttributeArgumentValue(
-            symbol,
-            typeof(ProjectableAttribute).FullName,
-            nameof(ProjectableAttribute.NullConditionalRewrite));
+        var value = GetProjectableArgument(symbol, nameof(ProjectableAttribute.NullConditionalRewrite));
         return value is int intValue ? (NullConditionalRewrite)intValue : null;
     }
 

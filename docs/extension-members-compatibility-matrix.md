@@ -35,7 +35,7 @@ Evidence: [generator tests](../tests/AlephMapper.Tests/ExtensionMemberTests.cs),
 | Method/property cycles | Terminate safely | Pass | N/A | N/A | AM0002; Extension_member_cycles_terminate_with_diagnostic |
 | Missing partial outer class | No invalid partial source | Pass | N/A | N/A | AM0020; Missing_partial_outer_class_has_actionable_diagnostic |
 | `[Updatable]` on instance extension method returning reference DTO | `Map(receiver, ..., dest)` | Covered | Covered | N/A | CSharp14_extension_method_generates_projection_update_and_adapted_companions; CSharp14_extension_update_and_adapt_companions_preserve_destinations |
-| `[Adapt]` on instance extension method | `MapOther(receiver, ...)`, `MapOtherExpression(...)`, optional `MapOther(receiver, ..., dest)` | Covered | Covered | N/A | Same tests; type and member rebinding follows classic Adapt validation |
+| `[Adapt]` on instance extension method | `MapOther(receiver, ...)`, `MapOther(...)` returning the expression, optional `MapOther(receiver, ..., dest)` | Covered | Covered | N/A | Same tests; type and member rebinding follows classic Adapt validation |
 | Projectable extension method used with SQLite | `MapExpression(...)` | Covered | Covered | Covered | CSharp14_projection_executes_in_SQLite |
 | `[Updatable]` on scalar/value-type return | No update companion; AM0001 | Covered | N/A | N/A | Unsupported_scalar_extension_update_reports_value_type_diagnostic |
 | Computed extension property | Projection-only; update/adaptation not accepted | As designed | N/A | N/A | `[Updatable]` and `[Adapt]` attribute targets exclude properties |

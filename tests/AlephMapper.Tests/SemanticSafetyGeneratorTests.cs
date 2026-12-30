@@ -250,7 +250,7 @@ public class SemanticSafetyGeneratorTests
         await Assert.That(result.GeneratedSources.Any(s =>
             s.SourceText.ToString().Contains("MapEmployee(", StringComparison.Ordinal))).IsTrue();
         await Assert.That(result.GeneratedSources.Any(s =>
-            s.SourceText.ToString().Contains("MapEmployeeExpression(", StringComparison.Ordinal))).IsFalse();
+            s.SourceText.ToString().Contains(">> MapEmployee(", StringComparison.Ordinal))).IsFalse();
         await Assert.That(compilation.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)).IsEmpty();
     }
@@ -347,7 +347,7 @@ public class SemanticSafetyGeneratorTests
             "public static partial class Mapper { [Adapt(typeof(B), typeof(E), Name=\"Other\", Generate=AdaptGeneration." + flags + ")] public static D Map(A value) => new() { Score = value switch { { Score: > 0 } => 1, _ => 0 } }; }";
         var (result, compilation) = await GenerateAndCompile(source);
         await Assert.That(result.Diagnostics.Any(d => d.Id == "AM0019" || d.Id == "AM0004")).IsFalse();
-        await Assert.That(result.GeneratedSources.Any(s => s.SourceText.ToString().Contains("OtherExpression"))).IsTrue();
+        await Assert.That(result.GeneratedSources.Any(s => s.SourceText.ToString().Contains(">> Other("))).IsTrue();
         await Assert.That(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)).IsEmpty();
     }
 
@@ -582,7 +582,8 @@ public class SemanticSafetyGeneratorTests
         await Assert.That(DiagnosticDescriptors.GetById("AM0021")).IsEqualTo(DiagnosticDescriptors.InvalidMapperDeclaration);
         await Assert.That(DiagnosticDescriptors.GetById("AM0022")).IsEqualTo(DiagnosticDescriptors.GeneratedMemberConflict);
         await Assert.That(DiagnosticDescriptors.GetById("AM0023")).IsEqualTo(DiagnosticDescriptors.UpdatableNotUpdatableInPlace);
-        await Assert.That(DiagnosticDescriptors.GetById("AM0024")).IsNull();
+        await Assert.That(DiagnosticDescriptors.GetById("AM0024")).IsEqualTo(DiagnosticDescriptors.InvalidGeneratedName);
+        await Assert.That(DiagnosticDescriptors.GetById("AM0025")).IsNull();
     }
 
     private static async Task<GeneratorRunResult> Generate(string source) =>

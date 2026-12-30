@@ -297,8 +297,15 @@ internal static class MapperSourceOutput
             if (reason is not null) context.ReportDiagnostic(Diagnostic.Create(
                 DiagnosticDescriptors.UnsupportedExtensionMember, member.Locations.FirstOrDefault(), member.Name, reason));
         }
+        if (SymbolHelpers.GetAttributeArgumentValue(mapperType, typeof(ProjectableAttribute).FullName, nameof(ProjectableAttribute.Name)) is not null)
+        {
+            context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.InvalidGeneratedName,
+                mapperType.Locations.FirstOrDefault(), mapperType.Name,
+                "[Projectable] on a type applies to all its mappings, so set Name on a method or use Naming"));
+        }
+
         var conflictingProjections = new HashSet<MethodSignature>(mappings.Where(m => m.IsProjectable)
-            .GroupBy(m => MethodSignature.Build(m.Name + "Expression", m.Parameters.Skip(1).Select(p => p.Type), m.MethodSymbol.Arity))
+            .GroupBy(m => MethodSignature.Build(m.ProjectionName, m.Parameters.Skip(1).Select(p => p.Type), m.MethodSymbol.Arity))
             .Where(group => group.Count() > 1 && group.Any(m => m.ReceiverSymbol is not null)).Select(group => group.Key));
         foreach (var mapping in mappings)
         {
@@ -309,7 +316,7 @@ internal static class MapperSourceOutput
             }
 
             if (mapping.IsProjectable && conflictingProjections.Contains(MethodSignature.Build(
-                mapping.Name + "Expression", mapping.Parameters.Skip(1).Select(p => p.Type), mapping.MethodSymbol.Arity)))
+                mapping.ProjectionName, mapping.Parameters.Skip(1).Select(p => p.Type), mapping.MethodSymbol.Arity)))
             {
                 context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.UnsupportedExtensionMember,
                     mapping.MemberSymbol.Locations.FirstOrDefault(), mapping.Name, "the generated factory signature conflicts with another mapping"));

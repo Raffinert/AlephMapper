@@ -8,7 +8,7 @@ Classic mappings are `static` methods in a `partial` class, record, or struct, w
 
 | Attribute | Targets | Default |
 | --- | --- | --- |
-| `[Projectable]` | Class, method, property | `NullConditionalRewrite.Auto`: `Rewrite`, except `Ignore` for member paths with a `bool` result |
+| `[Projectable]` | Class, method, property | `NullConditionalRewrite.Auto`: `Rewrite`, except `Ignore` for member paths with a `bool` result; `ExpressionNaming.AppendExpression` |
 | `[Updatable]` | Class, method | `CollectionPropertiesPolicy.Skip` |
 | `[Adapt]` | Method | `Map | Expression`, `NullConditionalRewrite.Auto`: the expression follows the same rule and the mapping method keeps `?.`; `Name` is required for expression generation |
 
@@ -83,7 +83,7 @@ public static PersonDto AdaptTemplate(Person person) => new()
 ```
 <!-- /docs-example -->
 
-This generates `ToEmployeeDto(Employee person)` and `ToEmployeeDtoExpression()` returning `Expression<Func<Employee, EmployeeDto>>`. The generated name is provided by `Name`; by default `Generate` requests map and expression. Include `AdaptGeneration.Update` to request a third overload with `EmployeeDto dest`. Adaptation substitutes only the declared source/destination pair, validates used paths and writable destination members, and checks the generated result with Roslyn. It does not discover pairs by convention. See the full [adaptation guide](Adapt-Attribute.md).
+This generates `ToEmployeeDto(Employee person)` and its overload `ToEmployeeDto()` returning `Expression<Func<Employee, EmployeeDto>>`. `Name` is the exact name of every generated method; by default `Generate` requests map and expression. Include `AdaptGeneration.Update` to request a third overload with `EmployeeDto dest`. Adaptation substitutes only the declared source/destination pair, validates used paths and writable destination members, and checks the generated result with Roslyn. It does not discover pairs by convention. See the full [adaptation guide](Adapt-Attribute.md).
 
 An adapted map and expression retain the template body's null-source behavior; only an update overload adds the null-source/null-destination handling described above.
 
@@ -112,7 +112,7 @@ var destination = new PersonDto();
 PersonMapper.UpdateTemplate(person, dest: destination);
 var employee = new Employee { Id = 2, FirstName = "Grace", LastName = "Hopper", BirthYear = 1906 };
 var adapted = PersonMapper.ToEmployeeDto(employee);
-var adaptedExpression = PersonMapper.ToEmployeeDtoExpression().Compile()(employee);
+var adaptedExpression = PersonMapper.ToEmployeeDto().Compile()(employee);
 var name = people.Select(PersonExtensions.DisplayNameExpression()).Single();
 ```
 <!-- /docs-example -->

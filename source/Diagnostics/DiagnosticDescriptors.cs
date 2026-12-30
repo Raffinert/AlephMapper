@@ -198,6 +198,15 @@ public static class DiagnosticDescriptors
         description: "The mapping sets state that only exists at construction time (constructor arguments, init-only or read-only members) or uses an initializer that cannot be replayed on an existing instance, so an update overload would silently drop or corrupt values.",
         helpLinkUri: DiagnosticDocsUrl + "am0023");
 
+    public static readonly DiagnosticDescriptor InvalidGeneratedName = new(
+        "AM0024",
+        "Generated member name is not valid",
+        "Name of '{0}' cannot be used: {1}",
+        "AlephMapper",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        helpLinkUri: DiagnosticDocsUrl + "am0024");
+
     public static DiagnosticDescriptor? GetById(string id) => id switch
     {
         "AM0001" => UpdatableValueTypeReturn,
@@ -223,6 +232,7 @@ public static class DiagnosticDescriptors
         "AM0021" => InvalidMapperDeclaration,
         "AM0022" => GeneratedMemberConflict,
         "AM0023" => UpdatableNotUpdatableInPlace,
+        "AM0024" => InvalidGeneratedName,
         _ => null
     };
 }

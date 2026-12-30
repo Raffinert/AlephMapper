@@ -99,7 +99,7 @@ public static class Program
         PersonMapper.UpdateTemplate(person, dest: destination);
         var employee = new Employee { Id = 2, FirstName = "Grace", LastName = "Hopper", BirthYear = 1906 };
         var adapted = PersonMapper.ToEmployeeDto(employee);
-        var adaptedExpression = PersonMapper.ToEmployeeDtoExpression().Compile()(employee);
+        var adaptedExpression = PersonMapper.ToEmployeeDto().Compile()(employee);
         var name = people.Select(PersonExtensions.DisplayNameExpression()).Single();
         // docs-example:end calls
 

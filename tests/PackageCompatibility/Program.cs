@@ -116,7 +116,7 @@ public static class Program
             Mapper.Map(source, destination);
             Equal(destination.Number, n);
             Equal(destination.Name, "Ada");
-            var other = Mapper.MapOtherExpression().Compile()(new OtherSource { Name = "Grace", Number = n });
+            var other = Mapper.MapOther().Compile()(new OtherSource { Name = "Grace", Number = n });
             Equal(other.Name, "Grace");
             Equal(other.Number, n);
             Equal(Mapper.GradeExpression().Compile()(n), Mapper.Grade(n));
@@ -135,7 +135,7 @@ public static class Program
             var otherSource = new OtherSource { Name = "Grace", Number = n };
             var copiedOther = Extensions.CopyOther(otherSource, "?");
             Equal(copiedOther.Name, "?Grace");
-            Equal(Extensions.CopyOtherExpression("?").Compile()(otherSource).Name, "?Grace");
+            Equal(Extensions.CopyOther("?").Compile()(otherSource).Name, "?Grace");
             var otherDestination = new OtherDestination();
             Equal(ReferenceEquals(Extensions.CopyOther(otherSource, "!", otherDestination), otherDestination), true);
             Equal(otherDestination.Name, "!Grace");

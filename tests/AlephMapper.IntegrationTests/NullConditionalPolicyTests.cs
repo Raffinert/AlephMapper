@@ -207,7 +207,7 @@ public class NullConditionalPolicyTests
             new EmployeeCopy { Id = employee.Id, BirthDate = employee.BirthDate, Manager = employee.Manager }).ToList();
         await Assert.That(JsonSerializer.Serialize(copies.Select(copy => NullPolicyMapper.MapCountsCopy(copy))))
             .IsEqualTo(expected);
-        await Assert.That(JsonSerializer.Serialize(copies.Select(NullPolicyMapper.MapCountsCopyExpression().Compile())))
+        await Assert.That(JsonSerializer.Serialize(copies.Select(NullPolicyMapper.MapCountsCopy().Compile())))
             .IsEqualTo(expected);
     }
 

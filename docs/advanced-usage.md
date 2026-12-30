@@ -6,13 +6,42 @@ For a short introduction, start with the [README](../README.md). AlephMapper cre
 
 | Input | Generated API |
 | --- | --- |
-| `[Projectable]` on a classic mapping | `<MethodName>Expression(...)` returning an `Expression<Func<TSource, TResult>>` |
+| `[Projectable]` on a classic mapping | `<MethodName>Expression(...)` returning an `Expression<Func<TSource, TResult>>`; see [expression names](#expression-names) |
 | `[Updatable]` | An overload with a final destination parameter named `dest` |
 | `[Adapt]` | Only the explicitly requested adapted map/expression/update members |
 
 Classic mapping methods must be `static`, consist of a single expression (`=> expression` or `{ return expression; }`), and be contained in a `partial` class, record, or struct. The type itself does not have to be static; see [mappings declared on a DTO](#mappings-declared-on-a-dto). `[Projectable]` and `[Updatable]` can be applied to a classic method or its containing class. `[Adapt]` is method-level.
 
 Generated expressions do not imply that every expression node is translatable by EF Core or its provider. Pass the generated factory's output to `Select`/`Where`, rather than assuming an ordinary call such as `Select(x => Mapper.Map(x))` will be translated.
+
+## Expression names
+
+By default, the expression for `Map` is `MapExpression()`. `[Projectable]` can change that:
+
+```csharp
+[Projectable(Naming = ExpressionNaming.SameName)]
+public static partial class PersonMapper
+{
+    // Map(person) and Map(), which returns the expression.
+    public static PersonDto Map(Person person) => new() { Name = person.Name };
+
+    // ToListItem()
+    [Projectable(Name = "ToListItem")]
+    public static PersonListItem MapListItem(Person person) => new() { Name = person.Name };
+}
+```
+
+| Setting | Name of the expression for `Map` |
+| --- | --- |
+| `Naming = ExpressionNaming.AppendExpression` (default) | `MapExpression()` |
+| `Naming = ExpressionNaming.SameName` | `Map()`, an overload without the source parameter |
+| `Name = "ToListItem"` | `ToListItem()`; `Naming` is ignored |
+
+`Naming` can be set on the class, and a method can override it. `Name` can be set only on a method or a property. An invalid name, or `Name` on a class, reports [`AM0024`](diagnostics.md#am0024).
+
+With `SameName`, a mapping with extra parameters can match another overload: the expression for `Map(Person, Person)` is `Map(Person)`. If that method exists, the expression is not generated and `AM0022` is reported.
+
+In `[Adapt]`, `Name` is also the exact name of every generated method.
 
 ## Context parameters
 

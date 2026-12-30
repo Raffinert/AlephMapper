@@ -50,7 +50,7 @@ public class NullConditionalDefaultTests
             """);
 
         await Assert.That(Member(generated, "MapEmployee")).Contains("City = person.Address?.City");
-        await Assert.That(Member(generated, "MapEmployeeExpression")).Contains("City = (person.Address != null");
+        await Assert.That(ExpressionMember(generated, "MapEmployee")).Contains("City = (person.Address != null");
     }
 
     [Test]
@@ -65,7 +65,7 @@ public class NullConditionalDefaultTests
             """);
 
         await Assert.That(Member(generated, "MapEmployee")).Contains("City = (person.Address != null");
-        await Assert.That(Member(generated, "MapEmployeeExpression")).Contains("City = (person.Address != null");
+        await Assert.That(ExpressionMember(generated, "MapEmployee")).Contains("City = (person.Address != null");
     }
 
     [Test]
@@ -98,7 +98,7 @@ public class NullConditionalDefaultTests
 
         await Assert.That(diagnostics.Count(id => id == "AM0016")).IsEqualTo(2);
         await Assert.That(generated).DoesNotContain("MapExpression");
-        await Assert.That(generated).DoesNotContain("MapEmployeeExpression");
+        await Assert.That(generated).DoesNotContain(">> MapEmployee(");
         await Assert.That(generated).Contains("MapEmployee(global::Employee person) =>");
         await Assert.That(generated).Contains("MapEmployee(global::Employee person, global::EmployeeDto dest)");
     }
@@ -272,7 +272,12 @@ public class NullConditionalDefaultTests
 
     private static string Member(string generated, string name) =>
         CSharpSyntaxTree.ParseText(generated).GetRoot().DescendantNodes()
-            .OfType<MethodDeclarationSyntax>().Single(method => method.Identifier.ValueText == name).ToString();
+            .OfType<MethodDeclarationSyntax>().First(method => method.Identifier.ValueText == name).ToString();
+
+    private static string ExpressionMember(string generated, string name) =>
+        CSharpSyntaxTree.ParseText(generated).GetRoot().DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single(method => method.Identifier.ValueText == name && method.ReturnType.ToString().Contains("Expression<")).ToString();
 
     [Test]
     [Arguments("person.Address?.Country?.Code > 5")]
@@ -372,7 +377,7 @@ public class NullConditionalDefaultTests
 
         await Assert.That(diagnostics).IsEmpty();
         await Assert.That(Member(generated, "MapPlace")).Contains("City = person.Address.City");
-        await Assert.That(Member(generated, "MapPlaceExpression")).Contains("City = person.Address.City");
+        await Assert.That(ExpressionMember(generated, "MapPlace")).Contains("City = person.Address.City");
     }
 
     [Test]

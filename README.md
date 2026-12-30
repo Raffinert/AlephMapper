@@ -118,7 +118,7 @@ AlephMapper inlines the `FullName` helper into the generated expression, so EF C
 
 | Attribute | What it generates |
 | --- | --- |
-| `[Projectable]` | An `<MethodName>Expression(...)` factory for LINQ and EF Core. |
+| `[Projectable]` | An `<MethodName>Expression(...)` factory for LINQ and EF Core. The [name can be changed](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md#expression-names). |
 | `[Updatable]` | An overload that updates an existing destination object. |
 | `[Adapt]` | Explicit map, projection, and optionally update methods for another compatible source/destination pair. |
 
@@ -156,7 +156,7 @@ public static partial class PersonMapper
 }
 
 var employeeDto = PersonMapper.ToEmployeeDto(employee);
-var query = db.Employees.Select(PersonMapper.ToEmployeeDtoExpression());
+var query = db.Employees.Select(PersonMapper.ToEmployeeDto()); // Expression overload.
 ```
 
 `[Adapt]` generates only the explicitly requested compatible pairs; it does not discover mappings by convention. See the [adaptation guide](https://github.com/Raffinert/AlephMapper/blob/main/docs/Adapt-Attribute.md).

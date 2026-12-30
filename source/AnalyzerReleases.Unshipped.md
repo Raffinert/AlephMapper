@@ -28,3 +28,4 @@ AM0020 | AlephMapper | Warning | Extension member cannot generate companions; di
 AM0021 | AlephMapper | Warning | Mapper must be a static partial class with partial class enclosing types.
 AM0022 | AlephMapper | Warning | Generated companion signature conflicts with another member.
 AM0023 | AlephMapper | Warning | Mapping cannot update an existing destination in place.
+AM0024 | AlephMapper | Error | Requested name of a generated member is not valid.
