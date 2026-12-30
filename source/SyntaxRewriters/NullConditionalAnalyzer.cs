@@ -78,6 +78,52 @@ internal static class NullConditionalAnalyzer
         type is INamedTypeSymbol { Name: "Expression", IsGenericType: true } &&
         type.ContainingNamespace.ToDisplayString() == "System.Linq.Expressions";
 
+    /// <summary>
+    /// Returns whether the value is <c>ICollection&lt;T&gt;.Count</c> or <c>IReadOnlyCollection&lt;T&gt;.Count</c>, so
+    /// it is the number of items in the sequence. Another <c>Count</c> can have a different meaning, such as the total
+    /// number of items in a page.
+    /// </summary>
+    public static bool EndsWithCollectionCount(ExpressionSyntax whenNotNull, SemanticModel model, InliningOptions options)
+    {
+        if (whenNotNull is not (MemberBindingExpressionSyntax or MemberAccessExpressionSyntax))
+        {
+            return false;
+        }
+
+        // The adapted source can declare the collection with another type.
+        var symbol = options.AdaptedSource is { } adapted &&
+                     TryGetSourcePath(whenNotNull, adapted.Parameter, model) is { Count: > 0 } path &&
+                     AdaptationValidator.TryResolveReadablePath(adapted.Type, path, out var member)
+            ? member
+            : model.GetSymbolInfo(whenNotNull).Symbol;
+        return symbol is IPropertySymbol { Name: "Count" } property && IsCollectionCount(property);
+    }
+
+    private static bool IsCollectionCount(IPropertySymbol property)
+    {
+        // The interface can be implemented by the base class whose property is overridden.
+        if (property.OverriddenProperty is { } overridden && IsCollectionCount(overridden))
+        {
+            return true;
+        }
+
+        var type = property.ContainingType;
+        var interfaces = type.AllInterfaces.Concat([type]).ToArray();
+        // With several item types, the compiler could not choose the overload of Enumerable.Count.
+        return interfaces.Count(@interface => @interface.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T) == 1 &&
+            interfaces
+                .Where(@interface => @interface.OriginalDefinition.SpecialType is
+                    SpecialType.System_Collections_Generic_ICollection_T or
+                    SpecialType.System_Collections_Generic_IReadOnlyCollection_T)
+                .SelectMany(@interface => @interface.GetMembers("Count"))
+                .Any(count => SymbolEqualityComparer.Default.Equals(count, property) ||
+                              SymbolEqualityComparer.Default.Equals(type.FindImplementationForInterfaceMember(count), property));
+    }
+
+    public static bool EndsWithHasValue(ExpressionSyntax whenNotNull, SemanticModel model) =>
+        whenNotNull is MemberBindingExpressionSyntax or MemberAccessExpressionSyntax &&
+        IsHasValue(model.GetSymbolInfo(whenNotNull).Symbol);
+
     private static bool IsHasValue(ISymbol? symbol) =>
         symbol is IPropertySymbol { Name: "HasValue" } && IsNullableValueType(symbol.ContainingType);
 

@@ -32,7 +32,6 @@ public class CountsDto
     public int? Subordinates { get; set; }
     public bool? AnySubordinates { get; set; }
     public int? BirthYear { get; set; }
-    public bool? ManagerHasBirthDate { get; set; }
 }
 
 public class CountsCopyDto : CountsDto;
@@ -47,7 +46,7 @@ public class EmployeeCopy
 [Projectable]
 public static partial class NullPolicyMapper
 {
-    public static bool ManagerHasNoSubordinates(Employee employee) => employee.Manager?.Subordinates.Count() == 0;
+    public static bool ManagerHasNoSubordinates(Employee employee) => employee.Manager?.Subordinates.Count == 0;
 
     public static bool ManagerHasSubordinates(Employee employee) => employee.Manager?.Subordinates.Any() ?? true;
 
@@ -55,7 +54,7 @@ public static partial class NullPolicyMapper
 
     public static bool ManagerNameDoesNotMatch(Employee employee) => employee.Manager?.FirstName.StartsWith("F") == false;
 
-    public static bool ManagerHasNoBirthDate(Employee employee) => employee.Manager != null && employee.Manager.BirthDate == null;
+    public static bool ManagerHasNoBirthDate(Employee employee) => employee.Manager?.BirthDate.HasValue == false;
 
     public static bool ManagerWasBornBefore2000(Employee employee) => employee.Manager?.BirthDate?.Year < 2000;
 
@@ -65,10 +64,9 @@ public static partial class NullPolicyMapper
     public static CountsDto MapCounts(Employee employee) => new()
     {
         Id = employee.Id,
-        Subordinates = employee.Manager?.Subordinates.Count(),
+        Subordinates = employee.Manager?.Subordinates.Count,
         AnySubordinates = employee.Manager?.Subordinates.Any(),
-        BirthYear = employee.BirthDate?.Year,
-        ManagerHasBirthDate = employee.Manager == null ? null : employee.Manager.BirthDate != null
+        BirthYear = employee.BirthDate?.Year
     };
 
     public static bool ManagerIsInEngineering(Employee employee) => employee.Manager?.Department?.Name == "Engineering";
@@ -109,32 +107,8 @@ public static partial class NullPolicyMapper
     };
 }
 
-/// <summary>EF Core removes a null check that is followed only by properties, although these two are never NULL in SQL.</summary>
-[Projectable]
-public static partial class EfCoreLimitationMapper
-{
-    public static int? SubordinateCount(Employee employee) => employee.Manager?.Subordinates.Count;
-
-    public static bool? HasBirthDate(Employee employee) => employee.Manager?.BirthDate.HasValue;
-}
-
 public class NullConditionalPolicyTests
 {
-    /// <summary>If this fails after an update of EF Core, the limitation in docs/advanced-usage.md is fixed.</summary>
-    [Test]
-    public async Task Known_limitation_EF_Core_removes_the_null_check_before_Count_and_HasValue()
-    {
-        await using var database = await SqliteTestDatabase.CreateAsync();
-        var id = await AddEmployeeWithoutDepartment(database.Context);
-        var query = database.Context.Employees.Where(employee => employee.Id == id);
-        var employee = await query.SingleAsync();
-
-        await Assert.That(EfCoreLimitationMapper.SubordinateCountExpression().Compile()(employee)).IsNull();
-        await Assert.That(EfCoreLimitationMapper.HasBirthDateExpression().Compile()(employee)).IsNull();
-        await Assert.That(await query.Select(EfCoreLimitationMapper.SubordinateCountExpression()).SingleAsync()).IsEqualTo(0);
-        await Assert.That(await query.Select(EfCoreLimitationMapper.HasBirthDateExpression()).SingleAsync()).IsEqualTo(false);
-    }
-
     [Test]
     public async Task Predicate_is_translated_without_a_null_check_and_matches_the_original()
     {

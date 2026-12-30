@@ -306,15 +306,84 @@ public class NullConditionalDefaultTests
     }
 
     [Test]
-    [Arguments("person.Address?.Nearby.Count == 0", "person.Address.Nearby.Count)")]
-    [Arguments("person.Address?.Nearby.Count() == 0", "person.Address.Nearby.Count())")]
-    [Arguments("person.Address?.Built.HasValue == false", "person.Address.Built.HasValue)")]
-    public async Task Null_check_keeps_the_value_as_written(string value, string expected)
+    public async Task Null_check_counts_items_with_the_LINQ_method()
     {
-        var expression = await GeneratePredicate(value);
+        var expression = await GeneratePredicate("person.Address?.Nearby.Count == 0");
 
-        await Assert.That(expression).Contains("person.Address != null");
-        await Assert.That(expression).Contains(expected);
+        await Assert.That(expression).Contains("global::System.Linq.Enumerable.Count(person.Address.Nearby)");
+    }
+
+    [Test]
+    [Arguments("List<int>", true)]
+    [Arguments("int[]", null)]
+    [Arguments("HashSet<int>", true)]
+    [Arguments("ICollection<int>", true)]
+    [Arguments("IList<int>", true)]
+    [Arguments("IReadOnlyList<int>", true)]
+    [Arguments("Dictionary<int, string>", true)]
+    [Arguments("CustomCollection", true)]
+    [Arguments("DerivedCollection", true)]
+    [Arguments("Page", false)]
+    [Arguments("PageWithHiddenCount", false)]
+    public async Task Only_the_count_of_a_collection_is_replaced(string type, bool? replaced)
+    {
+        // An array has no Count property, so it checks that the LINQ method is left as it is.
+        var count = replaced is null ? "Count()" : "Count";
+        var (generated, diagnostics) = await Generate($$"""
+            public class Page : IEnumerable<int>
+            {
+                public int Count => 100;
+                public IEnumerator<int> GetEnumerator() => new List<int>().GetEnumerator();
+                System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+            }
+            public class PageWithHiddenCount : Page, IReadOnlyCollection<int> { int IReadOnlyCollection<int>.Count => 2; }
+            public class CustomCollection : IReadOnlyCollection<int>
+            {
+                public virtual int Count => 2;
+                public IEnumerator<int> GetEnumerator() => new List<int>().GetEnumerator();
+                System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+            }
+            public class DerivedCollection : CustomCollection { public override int Count => 3; }
+            public class Owner { public {{type}} Items { get; set; } = default!; }
+            public class Holder { public Owner? Owner { get; set; } }
+            [Projectable]
+            public static partial class Mapper
+            {
+                public static int? Size(Holder holder) => holder.Owner?.Items.{{count}};
+            }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(ExpressionMember(generated, "SizeExpression")).Contains(replaced is true
+            ? "global::System.Linq.Enumerable.Count(holder.Owner.Items)"
+            : $"holder.Owner.Items.{count}");
+    }
+
+    [Test]
+    public async Task Adapted_source_with_another_count_is_not_replaced()
+    {
+        var (generated, diagnostics) = await Generate("""
+            public class Page : IEnumerable<int>
+            {
+                public int Count => 100;
+                public IEnumerator<int> GetEnumerator() => new List<int>().GetEnumerator();
+                System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+            }
+            public class ListOwner { public List<int> Items { get; set; } = new(); }
+            public class PageOwner { public Page Items { get; set; } = new(); }
+            public class ListHolder { public ListOwner? Owner { get; set; } }
+            public class PageHolder { public PageOwner? Owner { get; set; } }
+            public class ListSize { public int? Size { get; set; } }
+            public class PageSize { public int? Size { get; set; } }
+            public static partial class Mapper
+            {
+                [Adapt(typeof(PageHolder), typeof(PageSize), Name = "MapPage")]
+                public static ListSize Map(ListHolder holder) => new() { Size = holder.Owner?.Items.Count };
+            }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(ExpressionMember(generated, "MapPage")).Contains("holder.Owner.Items.Count");
     }
 
     [Test]
