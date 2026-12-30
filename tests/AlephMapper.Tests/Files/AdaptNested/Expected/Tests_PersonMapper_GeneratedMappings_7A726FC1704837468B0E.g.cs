@@ -32,7 +32,7 @@ partial class PersonMapper
     /// <summary>
     /// This is an auto-generated adapted expression companion for <see cref="MapPerson(global::Tests.Person, bool)"/>.
     /// </summary>
-    public static global::System.Linq.Expressions.Expression<global::System.Func<global::Tests.Employee, global::Tests.EmployeeDto>> MapEmployeeExpression(bool includeEmail) =>
+    public static global::System.Linq.Expressions.Expression<global::System.Func<global::Tests.Employee, global::Tests.EmployeeDto>> MapEmployee(bool includeEmail) =>
         source => includeEmail
             ? new global::Tests.EmployeeDto
             {
@@ -50,7 +50,7 @@ partial class PersonMapper
     /// <summary>
     /// This is an auto-generated adapted expression companion for <see cref="MapPersonWithDetail(global::Tests.PersonWithDetail, string)"/>.
     /// </summary>
-    public static global::System.Linq.Expressions.Expression<global::System.Func<global::Tests.EmployeeWithDetail, global::Tests.EmployeeWithDetailDto>> MapEmployeeWithDetailExpression(string userLanguageCode) =>
+    public static global::System.Linq.Expressions.Expression<global::System.Func<global::Tests.EmployeeWithDetail, global::Tests.EmployeeWithDetailDto>> MapEmployeeWithDetail(string userLanguageCode) =>
         source => new global::Tests.EmployeeWithDetailDto
         {
             Id = source.Id,

@@ -24,7 +24,7 @@ public static partial class PersonMapper
 // Generated when the adapted members/types are compatible:
 var one = PersonMapper.MapEmployee(employee);
 var rows = await db.Employees
-    .Select(PersonMapper.MapEmployeeExpression())
+    .Select(PersonMapper.MapEmployee())
     .ToListAsync();
 ~~~
 
@@ -33,7 +33,7 @@ map, projection, and optional update are static methods of the outer partial cla
 the extension receiver is substituted with the requested adapted source type.
 Computed extension properties are projection-only. C# 14 requires Roslyn 5.0+.
 
-Here `Employee` and `EmployeeDto` must expose the members actually used by the template, with compatible construction and assignments. `Name` is mandatory when `Generate` includes `Expression`. Default flags are `Map | Expression`; explicitly add `Update` when wanted. Extra mapping parameters are preserved; check generated factory signatures. Adaptation of generic mapping methods is unsupported (`AM0018`). See repository `docs/Adapt-Attribute.md` for detailed validation constraints.
+Here `Employee` and `EmployeeDto` must expose the members actually used by the template, with compatible construction and assignments. `Name` is the exact name of every generated method (before 0.10.0, the expression had an extra `Expression` suffix) and is mandatory when `Generate` includes `Expression`. Default flags are `Map | Expression`; explicitly add `Update` when wanted. Extra mapping parameters are preserved; check generated factory signatures. Adaptation of generic mapping methods is unsupported (`AM0018`). See repository `docs/Adapt-Attribute.md` for detailed validation constraints.
 
 ## Diagnostic-led troubleshooting
 

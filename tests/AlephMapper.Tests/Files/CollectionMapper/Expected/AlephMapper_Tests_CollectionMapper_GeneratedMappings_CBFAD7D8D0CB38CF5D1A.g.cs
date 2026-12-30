@@ -16,7 +16,7 @@ partial class CollectionMapper
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Null handling strategy: Null-conditional operators are ignored and treated as regular member access.
+    /// Null handling strategy: Null-conditional operators are rewritten as explicit null checks for better compatibility.
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.SourceWithCollections, global::AlephMapper.Tests.DestWithCollections>> MapToDestWithCollectionsExpression() =>
@@ -67,7 +67,7 @@ partial class CollectionMapper
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Null handling strategy: Null-conditional operators are ignored and treated as regular member access.
+    /// Null handling strategy: Null-conditional operators are rewritten as explicit null checks for better compatibility.
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.SourceWithCollections, global::AlephMapper.Tests.DestWithCollections>> MapToDestSimpleExpression() =>

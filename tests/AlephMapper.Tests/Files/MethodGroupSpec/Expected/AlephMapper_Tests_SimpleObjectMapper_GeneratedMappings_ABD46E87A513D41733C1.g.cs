@@ -16,14 +16,16 @@ partial class SimpleObjectMapper
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Null handling strategy: Null-conditional operators are ignored and treated as regular member access.
+    /// Null handling strategy: Null-conditional operators are rewritten as explicit null checks for better compatibility.
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.SimpleObject, global::AlephMapper.Tests.SimpleDto>> MapToDtoExpression() =>
         so => new global::AlephMapper.Tests.SimpleDto
         {
-            Attributes = so.Attributes
-                .Select(attr => attr.Name)
-                .ToList() ?? new global::System.Collections.Generic.List<string>()
+            Attributes = (so.Attributes != null
+                ? (so.Attributes
+                    .Select(attr => attr.Name)
+                    .ToList())
+                : (global::System.Collections.Generic.List<string>)null) ?? new global::System.Collections.Generic.List<string>()
         };
 }

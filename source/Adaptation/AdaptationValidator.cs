@@ -200,7 +200,7 @@ internal static class AdaptationValidator
         }
     }
 
-    private static bool TryResolveReadablePath(INamedTypeSymbol rootType, IEnumerable<string> path, out ISymbol? member)
+    internal static bool TryResolveReadablePath(INamedTypeSymbol rootType, IEnumerable<string> path, out ISymbol? member)
     {
         ITypeSymbol currentType = rootType;
         member = null!;
@@ -251,7 +251,7 @@ internal static class AdaptationValidator
         }
     }
 
-    private static ITypeSymbol? GetMemberType(ISymbol member)
+    internal static ITypeSymbol? GetMemberType(ISymbol member)
     {
         return member switch
         {

@@ -32,7 +32,7 @@ internal sealed partial class InliningResolver
     private SeparatedSyntaxList<ArgumentSyntax> RemoveArgumentNames(BaseArgumentListSyntax node,
         SeparatedSyntaxList<ArgumentSyntax> rewritten)
     {
-        if (forUpdateMethod ||
+        if (options.Target == GenerationTarget.Update ||
             !node.Arguments.Any(argument => argument.NameColon is not null) ||
             node.Parent is not ExpressionSyntax call ||
             !CanQuerySemanticModel(call))
@@ -46,13 +46,13 @@ internal sealed partial class InliningResolver
             _ => ImmutableArray<IParameterSymbol>.Empty
         };
         if (parameters.IsEmpty ||
-            !PositionalArguments.TryCreate(rewritten.ToArray(), parameters, nullablePolicy, out var positional) ||
-            !PositionalArguments.TryCreate(node.Arguments.ToArray(), parameters, nullablePolicy, out var original))
+            !PositionalArguments.TryCreate(rewritten.ToArray(), parameters, options.NullablePolicy, out var positional) ||
+            !PositionalArguments.TryCreate(node.Arguments.ToArray(), parameters, options.NullablePolicy, out var original))
             return rewritten;
 
         var pinTypes = SelectsAnotherOverload(call, symbol!, original.Select(binding => binding.Argument));
         var arguments = positional
-            .Select(binding => pinTypes ? PositionalArguments.PinType(binding.Argument, binding.Parameter, nullablePolicy) : binding.Argument)
+            .Select(binding => pinTypes ? PositionalArguments.PinType(binding.Argument, binding.Parameter, options.NullablePolicy) : binding.Argument)
             .ToArray();
         return PositionalArguments.Layout(rewritten, arguments);
     }

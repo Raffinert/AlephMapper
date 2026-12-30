@@ -25,7 +25,7 @@ partial class PersonMapper
     /// <summary>
     /// This is an auto-generated adapted expression companion for <see cref="MapPerson(global::Tests.Person)"/>.
     /// </summary>
-    public static global::System.Linq.Expressions.Expression<global::System.Func<global::Tests.Employee, global::Tests.EmployeeDto>> MapEmployeeExpression() =>
+    public static global::System.Linq.Expressions.Expression<global::System.Func<global::Tests.Employee, global::Tests.EmployeeDto>> MapEmployee() =>
         source => new global::Tests.EmployeeDto
         {
             Id = source.Id,

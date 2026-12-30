@@ -16,9 +16,7 @@ namespace AlephMapper.SyntaxRewriters;
 internal sealed partial class InliningResolver(
     SemanticModel model,
     MappingCatalog catalog,
-    bool forUpdateMethod,
-    NullConditionalRewrite rewriteSupport,
-    NullablePolicy nullablePolicy,
+    InliningOptions options,
     ITypeSymbol? returnTypeToAnnotate = null,
     IReadOnlyDictionary<IParameterSymbol, ExpressionSyntax>? parameterSubstitutions = null,
     InliningContext? context = null)
@@ -209,6 +207,15 @@ internal sealed partial class InliningResolver(
 
     public override SyntaxNode? VisitInvocationExpression(InvocationExpressionSyntax node)
     {
+        var rewritten = RewriteInvocation(node);
+        return rewritten is InvocationExpressionSyntax call &&
+               NullConditionalAnalyzer.IsRepeatableCall(node, call, model)
+            ? call.WithAdditionalAnnotations(new SyntaxAnnotation(NullConditionalAnalyzer.RepeatableCallAnnotation))
+            : rewritten;
+    }
+
+    private SyntaxNode? RewriteInvocation(InvocationExpressionSyntax node)
+    {
         // Preserve the original constant before qualifying names in the operand.
         // For example, nameof(Int32) must not become the invalid nameof(int).
         if (CanQuerySemanticModel(node) && model.GetOperation(node) is Microsoft.CodeAnalysis.Operations.INameOfOperation &&
@@ -226,8 +233,6 @@ internal sealed partial class InliningResolver(
 
         var args = node.ArgumentList.Arguments;
         var firstArgExpression = args.Count > 0 ? args[0].Expression : null;
-        var isConditionalAccess = node.Parent is ConditionalAccessExpressionSyntax;
-
         // Expanding the selector leaves the invocation in place for the null-conditional rewriter.
         if (firstArgExpression is IdentifierNameSyntax or MemberAccessExpressionSyntax or GenericNameSyntax or QualifiedNameSyntax
             or AliasQualifiedNameSyntax)
@@ -307,7 +312,7 @@ internal sealed partial class InliningResolver(
 
         // NullConditionalRewrite.None must leave the original conditional call intact.
         // Inlining it would detach the body from the ?. operator and change null semantics.
-        if (isConditionalAccess && rewriteSupport == NullConditionalRewrite.None)
+        if (IsAfterPreservedOperator(node))
         {
             return node.WithArgumentList((ArgumentListSyntax)Visit(node.ArgumentList)!);
         }

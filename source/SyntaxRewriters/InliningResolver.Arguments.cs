@@ -21,7 +21,7 @@ internal sealed partial class InliningResolver
         var converted = expectedType ?? info.ConvertedType;
         if (converted is null || SymbolEqualityComparer.Default.Equals(info.Type, converted)) return rewritten;
         return ParenthesizedExpression(CastExpression(ParseTypeName(TypeDisplay.ForSymbol(
-            converted, converted.NullableAnnotation, nullablePolicy)), ParenthesizedExpression(rewritten)));
+            converted, converted.NullableAnnotation, options.NullablePolicy)), ParenthesizedExpression(rewritten)));
     }
 
     private bool TryBindCallArguments(InvocationExpressionSyntax node, IMethodSymbol invokedMethod, MappingAnalysis mapping,
@@ -42,14 +42,16 @@ internal sealed partial class InliningResolver
             var alreadyVisited = false;
             ExpressionSyntax? originalReceiver = null;
             if (node.Expression is MemberAccessExpressionSyntax access) receiver = access.Expression;
-            else if (node.Expression is MemberBindingExpressionSyntax && _conditionalAccessExpressionsStack.Count > 0)
+            else if (node.Expression is MemberBindingExpressionSyntax && _conditionalAccessExpressionsStack.Count > 0 &&
+                     _conditionalAccessExpressionsStack.Peek() is { } conditionalReceiver)
             {
-                receiver = _conditionalAccessExpressionsStack.Peek();
+                receiver = conditionalReceiver;
                 alreadyVisited = true;
                 originalReceiver = (node.Parent as ConditionalAccessExpressionSyntax)?.Expression;
             }
             else return false;
-            substitutions[receiverParameter] = BindReceiver(receiver, alreadyVisited, receiverType!, originalReceiver);
+            substitutions[receiverParameter] = AnnotateAdaptedPath(alreadyVisited ? originalReceiver : receiver,
+                BindReceiver(receiver, alreadyVisited, receiverType!, originalReceiver), receiverType!);
         }
         foreach (var argument in node.ArgumentList.Arguments)
         {
@@ -61,7 +63,8 @@ internal sealed partial class InliningResolver
             if (ordinal >= mapping.MethodSymbol.Parameters.Length) return false;
             var parameter = mapping.MethodSymbol.Parameters[ordinal];
             if (substitutions.ContainsKey(parameter)) return false;
-            substitutions.Add(parameter, PreserveArgumentConversion(argument.Expression, (ExpressionSyntax)Visit(argument.Expression)!));
+            substitutions.Add(parameter, AnnotateAdaptedPath(argument.Expression,
+                PreserveArgumentConversion(argument.Expression, (ExpressionSyntax)Visit(argument.Expression)!), parameter.Type));
         }
         // Optional/expanded params are not silently invented during source expansion.
         return substitutions.Count == mapping.Parameters.Count;
@@ -77,7 +80,7 @@ internal sealed partial class InliningResolver
         if (originalReceiver is not null && CanQuerySemanticModel(originalReceiver))
             return PreserveArgumentConversion(originalReceiver, receiver, type);
         // Extension property receivers can lack original syntax; retain their declared conversion.
-        return ParenthesizedExpression(CastExpression(ParseTypeName(TypeDisplay.ForSymbol(type, type.NullableAnnotation, nullablePolicy)),
+        return ParenthesizedExpression(CastExpression(ParseTypeName(TypeDisplay.ForSymbol(type, type.NullableAnnotation, options.NullablePolicy)),
             ParenthesizedExpression(receiver)));
     }
 }

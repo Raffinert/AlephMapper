@@ -15,7 +15,7 @@ internal sealed partial class InliningResolver
 {
     private SyntaxNode RewriteExtensionCall(InvocationExpressionSyntax node, IMethodSymbol method)
     {
-        if (node.Parent is ConditionalAccessExpressionSyntax && rewriteSupport == NullConditionalRewrite.None)
+        if (IsAfterPreservedOperator(node))
             return node;
         if (!catalog.TryGetValue(method, out var mapping)) return UnsupportedExtension(node, method);
         if (!TryBindCallArguments(node, method, mapping, out var substitutions, out _))

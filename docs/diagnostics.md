@@ -64,7 +64,7 @@ These are the diagnostic IDs declared by the current generator in [`DiagnosticDe
 
 ## AM0016
 
-**Null-conditional receiver cannot be safely rewritten · Warning.** With `NullConditionalRewrite.Rewrite`, an unstable receiver such as `GetAddress()?.City` could be evaluated twice. Store it in a stable member path in the source model or use a mapping shape with safe evaluation. The affected expression/adapted companion is omitted.
+**Null-conditional receiver cannot be safely rewritten · Warning.** With `NullConditionalRewrite.Rewrite`, the default since 0.10.0 except for member paths in mappings that return `bool`, an unstable receiver such as `GetAddress()?.City` could be evaluated twice. Member paths, LINQ queries such as `items.FirstOrDefault()?.Name`, and calls to `string` and `Math` methods are supported, but your own methods, indexers and object creation are not, including inside the lambdas of a query. Use a member path, or make the method a single expression that AlephMapper can inline. `NullConditionalRewrite.Ignore` generates the companion without the null check. The affected expression/adapted companion is omitted.
 
 ## AM0017
 
@@ -88,10 +88,16 @@ These are the diagnostic IDs declared by the current generator in [`DiagnosticDe
 
 ## AM0022
 
-**Generated companion conflicts with another member · Warning.** A requested classic projection/update signature already exists, such as a handwritten `MapExpression()` beside `[Projectable] Map(...)`. Rename the existing method or mapping so each signature is unique. The conflicting companion is omitted.
+**Generated companion conflicts with another member · Warning.** A requested classic projection/update signature already exists, such as a handwritten `MapExpression()` beside `[Projectable] Map(...)`. Rename the existing method or mapping, or set `Name` in `[Projectable]`, so each signature is unique. The conflicting companion is omitted.
 
 ## AM0023
 
 **Mapping cannot update an existing destination in place · Warning.** The update overload would have to set state that only exists at construction time, or replay an initializer that is not idempotent on an existing instance. The message names the reason: constructor arguments on the root creation (`new Target(id) { ... }`), an assigned `init`-only or read-only root member, a member that exists only on a derived type the mapping creates (`Animal Map(...) => new Dog { Barks = ... }`), or a nested collection initializer without `new` (`Tags = { ... }`) under `CollectionPropertiesPolicy.Update`. Make the members settable, move constructor state into the initializer, or keep only the regular mapping. The update overload is omitted; the regular mapping and other companions are unaffected. Nested objects with construction-only state do not report this diagnostic — they are replaced with the mapped instance (see [advanced usage](advanced-usage.md#updating-existing-objects)).
+
+## AM0024
+
+**Generated member name is not valid · Error.** The `Name` in `[Projectable]` or `[Adapt]`, after `{0}` is replaced with the name of the mapping, is not a C# identifier, is a keyword, or is the name of the containing type. A mistake in the placeholder, such as `{1}Projection`, is reported too. The companion is omitted.
+
+It is also reported when the `Name` in `[Projectable]` on a class does not contain `{0}`, because every mapping would get the same name. The expressions then keep their default names.
 
 The source of truth for diagnostic IDs is the descriptor declaration plus [analyzer release tracking](../source/AnalyzerReleases.Unshipped.md). For API shapes and troubleshooting, see the [generated API reference](generated-api-reference.md) and [advanced usage](advanced-usage.md#troubleshooting).

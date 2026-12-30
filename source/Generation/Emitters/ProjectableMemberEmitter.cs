@@ -15,57 +15,30 @@ internal static class ProjectableMemberEmitter
             return;
         }
 
-        var inliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, false, mapping.NullStrategy, details.NullablePolicy);
+        if (CompanionDiagnostics.FindInvalidName(mapping.ProjectionName, mapping, mapping.MemberSymbol.Locations.FirstOrDefault()) is { } invalidName)
+        {
+            context.ReportDiagnostic(invalidName);
+            return;
+        }
+
+        var options = new InliningOptions(
+            GenerationTarget.Expression, mapping.NullStrategy, mapping.ReturnType, details.NullablePolicy);
+        var inliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, options);
         var inlinedBody = inliner.Visit(mapping.BodyExpression)!
             .WithoutLeadingTrivia()
             .WithoutTrailingTrivia();
         context.AddUsings(inliner.UsingDirectives.Concat(mapping.UsingDirectives));
 
-        if (inliner.UnsupportedExtensions.FirstOrDefault() is var unsupportedExtension && unsupportedExtension.Member is not null)
+        var problem = CompanionDiagnostics.FindHelperProblem(inliner, mapping, DiagnosticDescriptors.ProjectableCircularReferences) ??
+                      CompanionDiagnostics.FindLoweringProblem(inliner, mapping) ??
+                      CompanionDiagnostics.FindPreservedNullConditional(inliner, mapping);
+        if (problem is not null)
         {
-            context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.UnsupportedExtensionMember,
-                unsupportedExtension.Member.Locations.FirstOrDefault(), unsupportedExtension.Member.Name, unsupportedExtension.Reason));
+            context.ReportDiagnostic(problem);
             return;
         }
 
-        if (inliner.CircularReferences.Any())
-        {
-            context.ReportDiagnostic(Diagnostic.Create(
-                DiagnosticDescriptors.ProjectableCircularReferences,
-                mapping.MethodSymbol.Locations.FirstOrDefault(),
-                mapping.MethodSymbol.Name));
-            return;
-        }
-
-        if (inliner.UnsupportedSwitchPatterns.FirstOrDefault() is { } unsupportedSwitch)
-        {
-            context.ReportDiagnostic(Diagnostic.Create(
-                DiagnosticDescriptors.UnsupportedSwitchPattern,
-                unsupportedSwitch.Location, mapping.MethodSymbol.Name, unsupportedSwitch.Text));
-            return;
-        }
-
-        if (inliner.UnsafeConditionalReceivers.FirstOrDefault() is { } unsafeReceiver)
-        {
-            context.ReportDiagnostic(Diagnostic.Create(
-                DiagnosticDescriptors.UnsafeNullConditionalReceiver,
-                unsafeReceiver.Location,
-                mapping.MethodSymbol.Name,
-                unsafeReceiver.Expression.ToString()));
-            return;
-        }
-
-        if (inliner.UnsupportedNullConditionals.FirstOrDefault() is { } unsupportedConditional)
-        {
-            context.ReportDiagnostic(Diagnostic.Create(
-                DiagnosticDescriptors.UnsupportedNullConditionalExpression,
-                unsupportedConditional.Location,
-                mapping.MethodSymbol.Name,
-                unsupportedConditional.Expression.ToString()));
-            return;
-        }
-
-        var expressionMethodName = mapping.Name + "Expression";
+        var expressionMethodName = mapping.ProjectionName;
         var signature = MethodSignature.Build(expressionMethodName, mapping.Parameters.Skip(1).Select(p => p.Type), mapping.MethodSymbol.Arity);
         if (!context.MemberSignatures.TryReserve([signature], out var conflict))
         {
@@ -79,7 +52,9 @@ internal static class ProjectableMemberEmitter
         {
             NullConditionalRewrite.None => "Null-conditional operators are preserved as-is in the expression tree.",
             NullConditionalRewrite.Ignore => "Null-conditional operators are ignored and treated as regular member access.",
-            NullConditionalRewrite.Rewrite => "Null-conditional operators are rewritten as explicit null checks for better compatibility.",
+            NullConditionalRewrite.Auto when options.IsPredicate =>
+                "Null-conditional operators are removed from member paths and rewritten as explicit null checks elsewhere.",
+            NullConditionalRewrite.Auto or NullConditionalRewrite.Rewrite => "Null-conditional operators are rewritten as explicit null checks for better compatibility.",
             _ => "Default null handling strategy is applied."
         };
         var funcTypeArguments = string.Join(", ", new[] { details.SourceTypeName, details.DestinationTypeName });

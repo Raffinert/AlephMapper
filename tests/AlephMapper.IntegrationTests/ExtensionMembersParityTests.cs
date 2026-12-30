@@ -106,7 +106,7 @@ public class ExtensionMembersParityTests
         var mapped = ExtensionMappingCompanions.ToAlternativeDto(alternative, 2);
         await Assert.That(mapped.Id).IsEqualTo(13);
         await Assert.That(mapped.Amount).IsEqualTo(8m);
-        await Assert.That(ExtensionMappingCompanions.ToAlternativeDtoExpression(2).Compile()(alternative).Id).IsEqualTo(13);
+        await Assert.That(ExtensionMappingCompanions.ToAlternativeDto(2).Compile()(alternative).Id).IsEqualTo(13);
 
         var alternativeDestination = new AlternativeOrderDto { Id = -1, Amount = -1m };
         var alternativeUpdated = ExtensionMappingCompanions.ToAlternativeDto(alternative, 4, alternativeDestination);

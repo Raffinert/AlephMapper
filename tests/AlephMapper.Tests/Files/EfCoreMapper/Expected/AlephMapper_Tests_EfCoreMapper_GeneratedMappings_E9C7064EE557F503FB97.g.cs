@@ -208,6 +208,19 @@ partial class EfCoreMapper
         person => person.Orders.Any(o => o.IsCompleted);
 
     /// <summary>
+    /// This is an auto-generated expression companion for <see cref="GetFirstActiveAddressCity(global::AlephMapper.Tests.Person)"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Null handling strategy: Null-conditional operators are rewritten as explicit null checks for better compatibility.
+    /// </para>
+    /// </remarks>
+    public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.Person, string>> GetFirstActiveAddressCityExpression() =>
+        person => (person.Addresses.FirstOrDefault(a => a.IsActive) != null
+            ? (person.Addresses.FirstOrDefault(a => a.IsActive).City)
+            : (string)null) ?? "No active address";
+
+    /// <summary>
     /// This is an auto-generated expression companion for <see cref="GetTotalOrderAmount(global::AlephMapper.Tests.Person)"/>.
     /// </summary>
     /// <remarks>
@@ -219,6 +232,23 @@ partial class EfCoreMapper
         person => person.Orders
             .Where(o => o.IsCompleted)
             .Sum(o => o.Amount);
+
+    /// <summary>
+    /// This is an auto-generated expression companion for <see cref="GetLatestOrderNumber(global::AlephMapper.Tests.Person)"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Null handling strategy: Null-conditional operators are rewritten as explicit null checks for better compatibility.
+    /// </para>
+    /// </remarks>
+    public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.Person, string>> GetLatestOrderNumberExpression() =>
+        person => (person.Orders
+            .OrderByDescending(o => o.OrderDate)
+            .FirstOrDefault() != null
+            ? (person.Orders
+                .OrderByDescending(o => o.OrderDate)
+                .FirstOrDefault().OrderNumber)
+            : (string)null) ?? "No orders";
 
     /// <summary>
     /// This is an auto-generated expression companion for <see cref="GetPersonSummary(global::AlephMapper.Tests.Person)"/>.

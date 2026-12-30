@@ -47,7 +47,7 @@ internal sealed class AdaptAttribute : Attribute
     public Type DestinationType { get; }
     public string Name { get; set; }
     public AdaptGeneration Generate { get; set; } = AdaptGeneration.Map | AdaptGeneration.Expression;
-    public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Ignore;
+    public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Auto;
 }
 ```
 
@@ -58,8 +58,11 @@ internal sealed class AdaptAttribute : Attribute
 | Value | Effect |
 | --- | --- |
 | `None` | Leaves null-conditionals unchanged. |
-| `Ignore` | Treats a null-conditional access as ordinary member access. This is the default. |
+| `Ignore` | Treats a null-conditional access as ordinary member access. |
 | `Rewrite` | Rewrites it to an explicit null check. |
+| `Auto` (default) | For the expression, `Rewrite`, except `Ignore` for member paths when the destination is `bool`. The mapping method keeps `?.`. |
+
+Any value other than `Auto` applies to both the expression and the mapping method. If an expression that uses the default cannot be rewritten (`AM0016`), only the expression is omitted. Update methods are not affected by this property.
 
 ## Basic usage
 
@@ -103,13 +106,13 @@ PersonDto person = PersonMapper.MapPerson(personSource, currentYear);
 | `AdaptGeneration.Update` | An overload that updates an existing destination instance. |
 | `AdaptGeneration.Map | AdaptGeneration.Expression` | Both members; this is the default. |
 
-`Name` is the generated base name.
+`Name` is the exact name of every generated method. They are overloads with different parameters. `{0}` in it is replaced with the name of the template method, so `Name = "{0}Employee"` on `Map` gives `MapEmployee`.
 
 ```csharp
 [Adapt(typeof(Employee), typeof(EmployeeDto), Name = "MapEmployee")]
 ```
 
-This produces `MapEmployee(...)` and `MapEmployeeExpression()` when the default mode is used.
+This produces `MapEmployee(employee)` and `MapEmployee()`, which returns the expression, when the default mode is used.
 
 To generate an adapted update overload, include `Update`:
 
@@ -163,7 +166,7 @@ public static EmployeeDto MapEmployee(Employee source, int currentYear) =>
         YearsActive = currentYear - source.StartYear
     };
 
-public static Expression<Func<Employee, EmployeeDto>> MapEmployeeExpression(int currentYear) =>
+public static Expression<Func<Employee, EmployeeDto>> MapEmployee(int currentYear) =>
     source => new EmployeeDto
     {
         Id = source.Id,

@@ -1,6 +1,6 @@
 # Projectable mapping and EF Core projections
 
-Use these patterns only when they match the installed AlephMapper version. The original mapping remains callable C#; the generated `<MethodName>Expression` is the projection factory.
+Use these patterns only when they match the installed AlephMapper version. The original mapping remains callable C#; the generated `<MethodName>Expression` is the projection factory. `[Projectable(Name = "{0}Projection")]` on a class or method sets another name, where `{0}` is the name of the mapping and is required on a class (0.10.0 and later).
 
 ## One mapping, two consumption modes
 

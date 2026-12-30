@@ -98,7 +98,7 @@ internal sealed partial class InliningResolver
             return rewrittenType;
         }
 
-        var typeName = TypeDisplay.ForSymbol(type, type.NullableAnnotation, nullablePolicy);
+        var typeName = TypeDisplay.ForSymbol(type, type.NullableAnnotation, options.NullablePolicy);
         return Microsoft.CodeAnalysis.CSharp.SyntaxFactory.ParseTypeName(typeName)
             .WithTriviaFrom(rewrittenType);
     }

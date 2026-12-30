@@ -118,7 +118,7 @@ AlephMapper inlines the `FullName` helper into the generated expression, so EF C
 
 | Attribute | What it generates |
 | --- | --- |
-| `[Projectable]` | An `<MethodName>Expression(...)` factory for LINQ and EF Core. |
+| `[Projectable]` | An `<MethodName>Expression(...)` factory for LINQ and EF Core. The [name can be changed](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md#expression-names). |
 | `[Updatable]` | An overload that updates an existing destination object. |
 | `[Adapt]` | Explicit map, projection, and optionally update methods for another compatible source/destination pair. |
 
@@ -156,7 +156,7 @@ public static partial class PersonMapper
 }
 
 var employeeDto = PersonMapper.ToEmployeeDto(employee);
-var query = db.Employees.Select(PersonMapper.ToEmployeeDtoExpression());
+var query = db.Employees.Select(PersonMapper.ToEmployeeDto()); // Expression overload.
 ```
 
 `[Adapt]` generates only the explicitly requested compatible pairs; it does not discover mappings by convention. See the [adaptation guide](https://github.com/Raffinert/AlephMapper/blob/main/docs/Adapt-Attribute.md).
@@ -219,20 +219,28 @@ C# 14 extension methods support projections, updates, and adaptations. Extension
 
 ## Null handling
 
-**Important:** `NullConditionalRewrite.Ignore` is the default for generated expressions, so it removes `?.`. To preserve null-conditional behavior in projections, opt into rewriting:
+Expression trees do not allow `?.`, so AlephMapper has to replace it. By default (`NullConditionalRewrite.Auto`), the return type decides how:
 
 ```csharp
-[Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite)]
+[Projectable]
 public static partial class PersonMapper
 {
+    // For Select: becomes a null check, so a missing address produces null.
+    // person.Address != null ? person.Address.City : null
     public static PersonDto ToDto(Person person) => new()
     {
         City = person.Address?.City
     };
+
+    // For Where: returns bool, so ?. is removed from member paths and the SQL stays simple.
+    // person.Address.City == "Kyiv"
+    public static bool IsInKyiv(Person person) => person.Address?.City == "Kyiv";
 }
 ```
 
-This preserves the null check in the generated expression. The original mapping method continues to follow ordinary C# semantics. See [advanced usage](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md) for the null policies and their limits.
+For a member path, a database returns NULL when an object is missing, so the predicate matches the same rows. Other values, such as `person.Address?.Residents.Any()`, keep the null check. In memory, a compiled predicate expression throws `NullReferenceException` for a missing `Address`, so call the original method there.
+
+The null check repeats the receiver. LINQ queries such as `order.Lines.FirstOrDefault()?.Name` are supported, but in a projection a receiver that calls your own method, such as `GetAddress()?.City`, reports `AM0016` and no expression is generated. Set `NullConditionalRewrite.Rewrite` or `Ignore` to choose the behavior yourself. Before 0.10.0, `Ignore` was the default for everything. See [advanced usage](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md#null-conditional-expressions) for the policies and their limits.
 
 ## How it compares
 

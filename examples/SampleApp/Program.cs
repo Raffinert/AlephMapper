@@ -225,7 +225,7 @@ Console.WriteLine($"   RoutingKey:  {contractorBrief.RoutingKey}");
 Console.WriteLine($"   Score:       {contractorBrief.Score}");
 
 // The expression companion is also generated for the adapted source/destination pair.
-var contractorExpression = AdaptExampleMapper.MapContractorBriefExpression(DateTime.Now.Year, "TENANT-A");
+var contractorExpression = AdaptExampleMapper.MapContractorBrief(DateTime.Now.Year, "TENANT-A");
 Console.WriteLine("\n   Generated Adapt Expression:");
 Console.WriteLine($"   {contractorExpression}");
 var contractorFromExpression = contractorExpression.Compile()(contractor);

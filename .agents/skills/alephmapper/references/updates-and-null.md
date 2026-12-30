@@ -39,12 +39,13 @@ Collections are skipped by default. Opt into `[Updatable(CollectionProperties = 
 
 | `NullConditionalRewrite` | Generated expression behavior |
 |---|---|
-| `Ignore` (default) | Removes `?.`; `source.Address?.City` becomes member access `source.Address.City`. This may change behavior for null navigation. |
+| `Ignore` | Removes `?.`; `source.Address?.City` becomes member access `source.Address.City`. Where the code needs a nullable value type, a cast keeps it: `(int?)source.Address.Number ?? -1`. The expression throws for a missing object when run in memory. Default before 0.10.0. |
+| `Auto` (default) | `Ignore` for member paths when the mapping returns `bool` (a predicate for `Where`), otherwise `Rewrite`. Calls and counts, such as `source.Items?.Any()`, keep the null check. |
 | `Rewrite` | Emits explicit null checks, preserving the intended conditional semantics where supported. |
 | `None` | Refuses unsupported `?.` expression generation with `AM0017` rather than emitting invalid expression trees. |
 
-Use `[Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite)]` at the method or class when null-conditional behavior matters to a provider-facing expression. This setting affects generated expression behavior, not the original handwritten C# method.
+Use `[Projectable(NullConditionalRewrite = NullConditionalRewrite.Ignore)]` at the method or class only when removing the null check is intended. `[Adapt]` has its own setting: with `Auto`, the expression follows the rule above and the generated mapping method keeps `?.`; any other value applies to both. This setting affects generated expression behavior, not the original handwritten C# method.
 
-For nullable extension mapping, the safe idiom is a stable receiver such as `person.Address?.ToDto()` with `Rewrite`. It is not interchangeable with calling `MapAddress(person.Address)`. A receiver like `GetAddress()?.ToDto()` may be evaluated multiple times by a rewrite; AlephMapper skips unsafe expression generation with `AM0016`.
+For nullable extension mapping, the safe idiom is a stable receiver such as `person.Address?.ToDto()` with `Rewrite`. It is not interchangeable with calling `MapAddress(person.Address)`. LINQ queries such as `order.Lines.FirstOrDefault()?.ToDto()` are also supported; in memory they are evaluated twice. A receiver like `GetAddress()?.ToDto()` may be evaluated multiple times by a rewrite; AlephMapper skips unsafe expression generation with `AM0016`.
 
 Do not introduce `?.` indiscriminately. Inspect generated source and test both null and non-null inputs.

@@ -15,24 +15,32 @@ partial class CircularMapper
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Null handling strategy: Null-conditional operators are ignored and treated as regular member access.
+    /// Null handling strategy: Null-conditional operators are rewritten as explicit null checks for better compatibility.
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.CircularTestModel, string>> ProcessValueExpression() =>
-        source => source.Value.ToUpper() ?? "";
+        source => (source != null
+            ? ((source.Value != null
+                ? (source.Value.ToUpper())
+                : (string)null))
+            : (string)null) ?? "";
 
     /// <summary>
     /// This is an auto-generated expression companion for <see cref="UpdateSimpleDto(global::AlephMapper.Tests.CircularTestModel)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Null handling strategy: Null-conditional operators are ignored and treated as regular member access.
+    /// Null handling strategy: Null-conditional operators are rewritten as explicit null checks for better compatibility.
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.CircularTestModel, global::AlephMapper.Tests.CircularDto>> UpdateSimpleDtoExpression() =>
         source => new global::AlephMapper.Tests.CircularDto
         {
-            ProcessedValue = source.Value.ToUpper() ?? "" // Direct assignment without method call
+            ProcessedValue = (source != null
+                ? ((source.Value != null
+                    ? (source.Value.ToUpper())
+                    : (string)null))
+                : (string)null) ?? "" // Direct assignment without method call
         };
 
     /// <summary>

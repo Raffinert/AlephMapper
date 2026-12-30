@@ -1,6 +1,6 @@
 namespace AlephMapper.Tests;
 
-// Test mapper with Ignore policy (now default, but being explicit)
+// Test mapper with Ignore policy
 [Projectable(NullConditionalRewrite = NullConditionalRewrite.Ignore)]
 public static partial class IgnoreMapper
 {

@@ -11,7 +11,7 @@ namespace AlephMapper;
 internal enum NullConditionalRewrite
 {
     /// <summary>
-    /// Don't rewrite null conditional operators (Default behavior).
+    /// Don't rewrite null conditional operators.
     /// Usage of null conditional operators is thereby not allowed
     /// </summary>
     None,
@@ -20,7 +20,7 @@ internal enum NullConditionalRewrite
     /// Ignore null-conditional operators in the generated expression tree
     /// </summary>
     /// <remarks>
-    /// <c>(A?.B)</c> is rewritten as expression: <c>(A.B)</c>
+    /// <c>(A?.B)</c> is rewritten as expression: <c>(A.B)</c>. Where the code needs a nullable value type, a cast keeps it: <c>(int?)A.B ?? 0</c>
     /// </remarks>
     Ignore,
 
@@ -30,7 +30,17 @@ internal enum NullConditionalRewrite
     /// <remarks>
     /// <c>(A?.B)</c> is rewritten as expression: <c>(A != null ? A.B : null)</c>
     /// </remarks>
-    Rewrite
+    Rewrite,
+
+    /// <summary>
+    /// Uses <see cref="Rewrite"/>, except for member paths in a mapping that returns <see cref="bool"/>, which use <see cref="Ignore"/>
+    /// </summary>
+    /// <remarks>
+    /// Predicates are meant for <c>Where</c>. For a path such as <c>A?.B?.C</c>, SQL already returns NULL when an
+    /// object is missing, and an extra null check only complicates the query. Calls and collection counts, such as
+    /// <c>A?.Items.Any()</c>, need the check to give the same result as C#.
+    /// </remarks>
+    Auto
 }
 
 /// <summary>
@@ -43,7 +53,13 @@ internal sealed class ProjectableAttribute : Attribute
     /// <summary>
     /// Get or set how null-conditional operators are handled
     /// </summary>
-    public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Ignore;
+    public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Auto;
+
+    /// <summary>
+    /// Gets or sets the name of the generated expression method, where <c>{0}</c> is the name of the original member.
+    /// Use <c>{0}</c> alone to generate an overload with the same name. A name set on a class must contain <c>{0}</c>.
+    /// </summary>
+    public string Name { get; set; } = "{0}Expression";
 }
 
 /// <summary>
@@ -109,7 +125,8 @@ internal sealed class AdaptAttribute : Attribute
     public Type DestinationType { get; }
 
     /// <summary>
-    /// Gets or sets the generated method base name.
+    /// Gets or sets the exact name of the generated methods, which are overloads of each other.
+    /// <c>{0}</c> is replaced with the name of the original method.
     /// Required when expression generation is requested.
     /// </summary>
     public string Name { get; set; } = string.Empty;
@@ -122,7 +139,11 @@ internal sealed class AdaptAttribute : Attribute
     /// <summary>
     /// Gets or sets how null-conditional operators are handled.
     /// </summary>
-    public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Ignore;
+    /// <remarks>
+    /// <c>NullConditionalRewrite.Auto</c> applies to the generated expression; the generated mapping method keeps
+    /// the null-conditional operators. Any other value applies to both.
+    /// </remarks>
+    public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Auto;
 }
 
 /// <summary>

@@ -154,9 +154,9 @@ public class NamedArgumentTests
         var swapped = new NamedArgumentSwappedTarget(Last: "Lovelace", First: "Ada", Id: 7);
 
         await Assert.That(NamedArgumentMapper.Reversed(source)).IsEqualTo(reversed);
-        await Assert.That(NamedArgumentMapper.ReversedExpression().Compile()(source)).IsEqualTo(reversed);
+        await Assert.That(NamedArgumentMapper.Reversed().Compile()(source)).IsEqualTo(reversed);
         await Assert.That(NamedArgumentMapper.Swapped(source)).IsEqualTo(swapped);
-        await Assert.That(NamedArgumentMapper.SwappedExpression().Compile()(source)).IsEqualTo(swapped);
+        await Assert.That(NamedArgumentMapper.Swapped().Compile()(source)).IsEqualTo(swapped);
     }
 
     [Test]

@@ -284,7 +284,7 @@ public class ExtensionMemberTests
             {
                 extension(Input source)
                 {
-                    [Adapt(typeof(Input), typeof(ReadOnlyDto), Generate = AdaptGeneration.Expression, Name = "MapReadOnly")]
+                    [Adapt(typeof(Input), typeof(ReadOnlyDto), Generate = AdaptGeneration.Expression, Name = "MapReadOnly", NullConditionalRewrite = NullConditionalRewrite.Ignore)]
                     public Dto Map() => source?.MapNonNullable();
                     private Dto MapNonNullable() => new Dto
                     {
@@ -294,7 +294,7 @@ public class ExtensionMemberTests
                 public static bool Check()
                 {
                     var source = new Input { Amount = 1.1234567m };
-                    return MapReadOnlyExpression().Compile()(source).Amount == source.Map().Amount;
+                    return MapReadOnly().Compile()(source).Amount == source.Map().Amount;
                 }
             }
             """;
@@ -304,7 +304,7 @@ public class ExtensionMemberTests
         await Assert.That(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)).IsEmpty();
         var generated = result.GeneratedSources.Single(s => GeneratedHintName.Matches(s.HintName, "Mapper"));
         var expression = (await CSharpSyntaxTree.ParseText(generated.SourceText).GetRootAsync()).DescendantNodes()
-            .OfType<MethodDeclarationSyntax>().Single(m => m.Identifier.ValueText == "MapReadOnlyExpression").ExpressionBody!.Expression;
+            .OfType<MethodDeclarationSyntax>().Single(m => m.Identifier.ValueText == "MapReadOnly").ExpressionBody!.Expression;
         var expected = SyntaxFactory.ParseExpression(
             "source => new global::ReadOnlyDto { Amount = global::System.Math.Round(source.Amount, global::Precision.AmountDecimals) }");
         await Assert.That(expression.NormalizeWhitespace().ToFullString()).IsEqualTo(expected.NormalizeWhitespace().ToFullString());
@@ -353,7 +353,7 @@ public class ExtensionMemberTests
                         && mapped.Name == "Employee?"
                         && ReferenceEquals(employeeDestination, adaptedUpdated)
                         && adaptedUpdated.Name == "Employee#"
-                        && MapEmployeeExpression("?").Compile()(employee).Name == "Employee?";
+                        && MapEmployee("?").Compile()(employee).Name == "Employee?";
                 }
             }
             """;
@@ -362,7 +362,7 @@ public class ExtensionMemberTests
         await Assert.That(result.Diagnostics).IsEmpty();
         await Assert.That(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)).IsEmpty();
         var generated = result.GeneratedSources.Single(s => GeneratedHintName.IsMapperFile(s.HintName)).SourceText.ToString();
-        await Assert.That(generated).Contains("MapEmployeeExpression");
+        await Assert.That(generated).Contains(">> MapEmployee(");
         await Assert.That(generated).Contains("MapEmployee(");
         await Assert.That(generated).Contains("PersonDto dest");
 

@@ -24,7 +24,7 @@ internal sealed partial class InliningResolver
         if (rewritten is null || member is not { IsStatic: true, ContainingType: { } containingType })
             return rewritten;
 
-        var typeName = TypeDisplay.ForSymbol(containingType, containingType.NullableAnnotation, nullablePolicy);
+        var typeName = TypeDisplay.ForSymbol(containingType, containingType.NullableAnnotation, options.NullablePolicy);
         return QualifyMember(rewritten.Name, ParseTypeName(typeName).WithTriviaFrom(rewritten.Expression))
             .WithTriviaFrom(rewritten);
     }
