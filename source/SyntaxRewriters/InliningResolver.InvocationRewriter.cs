@@ -233,8 +233,6 @@ internal sealed partial class InliningResolver(
 
         var args = node.ArgumentList.Arguments;
         var firstArgExpression = args.Count > 0 ? args[0].Expression : null;
-        var isConditionalAccess = node.Parent is ConditionalAccessExpressionSyntax;
-
         // Expanding the selector leaves the invocation in place for the null-conditional rewriter.
         if (firstArgExpression is IdentifierNameSyntax or MemberAccessExpressionSyntax or GenericNameSyntax or QualifiedNameSyntax
             or AliasQualifiedNameSyntax)
@@ -314,7 +312,7 @@ internal sealed partial class InliningResolver(
 
         // NullConditionalRewrite.None must leave the original conditional call intact.
         // Inlining it would detach the body from the ?. operator and change null semantics.
-        if (isConditionalAccess && options.NullPolicy == NullConditionalRewrite.None)
+        if (IsAfterPreservedOperator(node))
         {
             return node.WithArgumentList((ArgumentListSyntax)Visit(node.ArgumentList)!);
         }

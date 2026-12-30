@@ -27,7 +27,7 @@ internal partial class InliningResolver
     public override SyntaxNode? VisitConditionalAccessExpression(ConditionalAccessExpressionSyntax node)
     {
         var canQueryModel = CanQuerySemanticModel(node);
-        var receiverType = canQueryModel ? NullConditionalAnalyzer.GetReceiverType(node, model, options) : null;
+        var receiverType = canQueryModel ? GetActualType(node.Expression) : null;
         if (options.NullPolicy == NullConditionalRewrite.None && !NullConditionalAnalyzer.IsNeverNull(receiverType))
         {
             return VisitUnsupportedConditionalAccess(node);
@@ -106,6 +106,12 @@ internal partial class InliningResolver
         }
     }
 
+    /// <summary>Returns whether the call follows a <c>?.</c> that <see cref="NullConditionalRewrite.None"/> preserves.</summary>
+    private bool IsAfterPreservedOperator(InvocationExpressionSyntax node) =>
+        options.NullPolicy == NullConditionalRewrite.None &&
+        node.Parent is ConditionalAccessExpressionSyntax conditional &&
+        !(CanQuerySemanticModel(conditional) && NullConditionalAnalyzer.IsNeverNull(GetActualType(conditional.Expression)));
+
     /// <summary>Visits the part after <c>?.</c>. Without a receiver, its member bindings are preserved.</summary>
     private ExpressionSyntax VisitWhenNotNull(ConditionalAccessExpressionSyntax node, ExpressionSyntax? receiver)
     {
@@ -157,7 +163,7 @@ internal partial class InliningResolver
             return access;
         }
 
-        if (NullConditionalAnalyzer.EndsWithCollectionCount(node.WhenNotNull, model, options))
+        if (NullConditionalAnalyzer.EndsWithCollectionCount(node.WhenNotNull, GetActualMember(node.WhenNotNull)))
         {
             return InvocationExpression(
                 ParseExpression("global::System.Linq.Enumerable.Count"),
@@ -188,10 +194,9 @@ internal partial class InliningResolver
         }
 
         // An adapted source can declare the member with another type, and a cast to the template's type could narrow it.
-        if (options.AdaptedSource is { } adapted &&
-            !(NullConditionalAnalyzer.TryGetSourcePath(node.WhenNotNull, adapted.Parameter, model) is { } path &&
-              AdaptationValidator.TryResolveReadablePath(adapted.Type, path, out var member) &&
-              SymbolEqualityComparer.Default.Equals(AdaptationValidator.GetMemberType(member!), accessType)))
+        if (options.AdaptedSource is not null &&
+            !(TryGetAdaptedMember(node.WhenNotNull) is { } member &&
+              SymbolEqualityComparer.Default.Equals(AdaptationValidator.GetMemberType(member), accessType)))
         {
             return access;
         }

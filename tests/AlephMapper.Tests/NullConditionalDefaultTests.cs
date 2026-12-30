@@ -387,6 +387,70 @@ public class NullConditionalDefaultTests
     }
 
     [Test]
+    [Arguments("City(place)")]
+    [Arguments("Outer(place)")]
+    [Arguments("Swapped(number: 1, value: place)")]
+    [Arguments("place.ToCity()")]
+    [Arguments("place?.ToCity()")]
+    [Arguments("place!.Inner?.ToCity()")]
+    [Arguments("City(place!.Inner)")]
+    [Arguments("InnerCity(place)")]
+    [Arguments("ObjectText(place)")]
+    public async Task Adapted_struct_passed_to_a_helper_needs_no_null_check(string value)
+    {
+        foreach (var policy in new[] { "Auto", "Rewrite", "Ignore", "None" })
+        {
+            var (generated, diagnostics) = await Generate($$"""
+                public class Place { public string? City { get; set; } public Place? Inner { get; set; } }
+                public struct InnerValue { public string? City { get; set; } }
+                public struct PlaceValue { public string? City { get; set; } public InnerValue Inner { get; set; } }
+                public class PlaceDto { public string? City { get; set; } }
+                public class PlaceValueDto { public string? City { get; set; } }
+                public static partial class Mapper
+                {
+                    [Adapt(typeof(PlaceValue), typeof(PlaceValueDto), Name = "MapValue",
+                        Generate = AdaptGeneration.Map | AdaptGeneration.Expression | AdaptGeneration.Update,
+                        NullConditionalRewrite = NullConditionalRewrite.{{policy}})]
+                    public static PlaceDto Map(Place? place) => new() { City = {{value}} };
+                    private static string? City(Place? value) => value?.City;
+                    private static string? Outer(Place? outer) => City(outer);
+                    private static string? Swapped(Place? value, int number) => value?.City + number;
+                    private static string? InnerCity(Place? value) => value?.Inner?.City;
+                    private static string? ToCity(this Place? value) => value?.City;
+                    private static string? ObjectText(object? value) => value == null ? null : "text";
+                }
+                """);
+
+            await Assert.That(diagnostics).IsEmpty();
+            await Assert.That(generated).DoesNotContain("place?.");
+            await Assert.That(generated).DoesNotContain("place != null");
+        }
+    }
+
+    [Test]
+    public async Task Helper_called_for_different_adapted_members_uses_the_type_of_each()
+    {
+        var (generated, diagnostics) = await Generate("""
+            public class Place { public string? City { get; set; } }
+            public struct PlaceValue { public string? City { get; set; } }
+            public class Route { public Place? From { get; set; } public Place? To { get; set; } }
+            public class MixedRoute { public PlaceValue From { get; set; } public Place? To { get; set; } }
+            public class RouteDto { public string? Text { get; set; } }
+            public class MixedRouteDto { public string? Text { get; set; } }
+            public static partial class Mapper
+            {
+                [Adapt(typeof(MixedRoute), typeof(MixedRouteDto), Name = "MapMixed")]
+                public static RouteDto Map(Route route) => new() { Text = City(route.From) + City(route.To) };
+                private static string? City(Place? value) => value?.City;
+            }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(ExpressionMember(generated, "MapMixed")).DoesNotContain("route.From != null");
+        await Assert.That(ExpressionMember(generated, "MapMixed")).Contains("route.To != null");
+    }
+
+    [Test]
     public async Task Adapted_source_with_another_count_is_not_replaced()
     {
         var (generated, diagnostics) = await Generate("""

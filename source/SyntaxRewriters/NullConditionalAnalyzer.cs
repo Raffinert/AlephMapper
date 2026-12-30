@@ -1,6 +1,5 @@
 #nullable enable
 
-using AlephMapper.Adaptation;
 using AlephMapper.Generation;
 using AlephMapper.Helpers;
 using Microsoft.CodeAnalysis;
@@ -60,27 +59,6 @@ internal static class NullConditionalAnalyzer
             : NullConditionalLowering.NullCheck;
     }
 
-    /// <summary>Returns the type of the receiver, taking the adapted source into account.</summary>
-    public static ITypeSymbol? GetReceiverType(
-        ConditionalAccessExpressionSyntax node, SemanticModel model, InliningOptions options)
-    {
-        if (options.AdaptedSource is { } adapted &&
-            TryGetSourcePath(node.Expression, adapted.Parameter, model) is { } path)
-        {
-            if (path.Count == 0)
-            {
-                return adapted.Type;
-            }
-
-            if (AdaptationValidator.TryResolveReadablePath(adapted.Type, path, out var member))
-            {
-                return AdaptationValidator.GetMemberType(member!);
-            }
-        }
-
-        return model.GetTypeInfo(node.Expression).Type;
-    }
-
     /// <summary>
     /// Returns whether <c>?.</c> cannot be applied to the type. An adapted source can use a struct where the template
     /// has a class.
@@ -99,21 +77,10 @@ internal static class NullConditionalAnalyzer
     /// it is the number of items in the sequence. Another <c>Count</c> can have a different meaning, such as the total
     /// number of items in a page.
     /// </summary>
-    public static bool EndsWithCollectionCount(ExpressionSyntax whenNotNull, SemanticModel model, InliningOptions options)
-    {
-        if (whenNotNull is not (MemberBindingExpressionSyntax or MemberAccessExpressionSyntax))
-        {
-            return false;
-        }
-
-        // The adapted source can declare the collection with another type.
-        var symbol = options.AdaptedSource is { } adapted &&
-                     TryGetSourcePath(whenNotNull, adapted.Parameter, model) is { Count: > 0 } path &&
-                     AdaptationValidator.TryResolveReadablePath(adapted.Type, path, out var member)
-            ? member
-            : model.GetSymbolInfo(whenNotNull).Symbol;
-        return symbol is IPropertySymbol { Name: "Count" } property && IsCollectionCount(property);
-    }
+    public static bool EndsWithCollectionCount(ExpressionSyntax whenNotNull, ISymbol? member) =>
+        whenNotNull is MemberBindingExpressionSyntax or MemberAccessExpressionSyntax &&
+        member is IPropertySymbol { Name: "Count" } property &&
+        IsCollectionCount(property);
 
     private static bool IsCollectionCount(IPropertySymbol property)
     {
@@ -211,32 +178,6 @@ internal static class NullConditionalAnalyzer
             default:
                 return false;
         }
-    }
-
-    /// <summary>Returns the member names from the source parameter to the expression, including through <c>?.</c>.</summary>
-    public static IReadOnlyList<string>? TryGetSourcePath(
-        ExpressionSyntax expression, IParameterSymbol source, SemanticModel model)
-    {
-        switch (expression)
-        {
-            case IdentifierNameSyntax identifier:
-                return SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(identifier).Symbol, source) ? [] : null;
-            case ParenthesizedExpressionSyntax parenthesized:
-                return TryGetSourcePath(parenthesized.Expression, source, model);
-            case ConditionalAccessExpressionSyntax conditional:
-                return TryGetSourcePath(conditional.WhenNotNull, source, model);
-            case MemberAccessExpressionSyntax access:
-                return Append(TryGetSourcePath(access.Expression, source, model), access.Name);
-            case MemberBindingExpressionSyntax binding:
-                var owner = binding.Ancestors().OfType<ConditionalAccessExpressionSyntax>()
-                    .First(conditional => conditional.WhenNotNull.Span.Contains(binding.Span));
-                return Append(TryGetSourcePath(owner.Expression, source, model), binding.Name);
-            default:
-                return null;
-        }
-
-        static IReadOnlyList<string>? Append(IReadOnlyList<string>? path, SimpleNameSyntax name) =>
-            path is null ? null : [.. path, name.Identifier.ValueText];
     }
 
     /// <summary>
