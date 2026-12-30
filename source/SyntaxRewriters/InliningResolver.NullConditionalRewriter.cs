@@ -1,4 +1,5 @@
 #nullable enable
+using AlephMapper.Adaptation;
 using AlephMapper.Helpers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -51,7 +52,7 @@ internal partial class InliningResolver
                 // Ignore the conditional access and simply return the accessed expression.
                 // Nullable-flow diagnostics from that access follow the generated file's
                 // project-level nullable warning policy.
-                return rewrittenWhenNotNull;
+                return RestoreNullableValueType(node, rewrittenWhenNotNull);
             }
 
             if (rewriteSupport is NullConditionalRewrite.Rewrite)
@@ -100,6 +101,62 @@ internal partial class InliningResolver
         {
             _conditionalAccessExpressionsStack.Pop();
         }
+    }
+
+    /// <summary>
+    /// <c>A?.Number</c> is <c>int?</c>, but <c>A.Number</c> is <c>int</c>. Keep the original type, because operators
+    /// such as <c>??</c> do not compile without it.
+    /// </summary>
+    private ExpressionSyntax RestoreNullableValueType(ConditionalAccessExpressionSyntax node, ExpressionSyntax access)
+    {
+        if (!CanQuerySemanticModel(node) ||
+            model.GetTypeInfo(node).Type is not INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } type ||
+            model.GetTypeInfo(node.WhenNotNull).Type is not { } accessType ||
+            !SymbolEqualityComparer.Default.Equals(accessType, type.TypeArguments[0]))
+        {
+            return access;
+        }
+
+        // An adapted source can declare the member with another type, and a cast to the template's type could narrow it.
+        if (_context.AdaptedSource is { } adapted &&
+            !(TryGetSourcePath(node.WhenNotNull, adapted.Parameter) is { } path &&
+              AdaptationValidator.TryResolveReadablePath(adapted.Type, path, out var member) &&
+              SymbolEqualityComparer.Default.Equals(AdaptationValidator.GetMemberType(member!), accessType)))
+        {
+            return access;
+        }
+
+        var operand = access.WithoutTrivia();
+        return CastExpression(
+            ParseTypeName(TypeDisplay.ForSymbol(type, NullableAnnotation.Annotated, nullablePolicy)),
+            operand is MemberAccessExpressionSyntax or InvocationExpressionSyntax or ElementAccessExpressionSyntax
+                ? operand
+                : ParenthesizedExpression(operand));
+    }
+
+    /// <summary>Returns the member names from the source parameter to the expression, including through <c>?.</c>.</summary>
+    private IReadOnlyList<string>? TryGetSourcePath(ExpressionSyntax expression, IParameterSymbol source)
+    {
+        switch (expression)
+        {
+            case IdentifierNameSyntax identifier:
+                return SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(identifier).Symbol, source) ? [] : null;
+            case ParenthesizedExpressionSyntax parenthesized:
+                return TryGetSourcePath(parenthesized.Expression, source);
+            case ConditionalAccessExpressionSyntax conditional:
+                return TryGetSourcePath(conditional.WhenNotNull, source);
+            case MemberAccessExpressionSyntax access:
+                return Append(TryGetSourcePath(access.Expression, source), access.Name);
+            case MemberBindingExpressionSyntax binding:
+                var owner = binding.Ancestors().OfType<ConditionalAccessExpressionSyntax>()
+                    .First(conditional => conditional.WhenNotNull.Span.Contains(binding.Span));
+                return Append(TryGetSourcePath(owner.Expression, source), binding.Name);
+            default:
+                return null;
+        }
+
+        static IReadOnlyList<string>? Append(IReadOnlyList<string>? path, SimpleNameSyntax name) =>
+            path is null ? null : [.. path, name.Identifier.ValueText];
     }
 
     private static bool CanSafelyRepeat(ExpressionSyntax expression)

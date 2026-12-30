@@ -47,7 +47,7 @@ internal sealed class AdaptAttribute : Attribute
     public Type DestinationType { get; }
     public string Name { get; set; }
     public AdaptGeneration Generate { get; set; } = AdaptGeneration.Map | AdaptGeneration.Expression;
-    public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Rewrite;
+    public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Auto;
 }
 ```
 
@@ -60,8 +60,9 @@ internal sealed class AdaptAttribute : Attribute
 | `None` | Leaves null-conditionals unchanged. |
 | `Ignore` | Treats a null-conditional access as ordinary member access. |
 | `Rewrite` | Rewrites it to an explicit null check. |
+| `Auto` (default) | For the expression, `Ignore` when the destination is `bool`, otherwise `Rewrite`. For the mapping method, `Ignore`. |
 
-When the property is not set, the expression uses `Rewrite` and the mapping method uses `Ignore`. An explicit value applies to both. If an expression that uses the default cannot be rewritten (`AM0016`), only the expression is omitted. Update methods are not affected by this property.
+Any value other than `Auto` applies to both the expression and the mapping method. If an expression that uses the default cannot be rewritten (`AM0016`), only the expression is omitted. Update methods are not affected by this property.
 
 ## Basic usage
 

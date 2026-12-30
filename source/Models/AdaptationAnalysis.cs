@@ -20,10 +20,11 @@ internal sealed class AdaptationAnalysis(
     public string? GeneratedName { get; } = generatedName;
     public AdaptGeneration Generation { get; } = generation;
     /// <summary>The policy of the expression companion.</summary>
-    public NullConditionalRewrite ExpressionNullStrategy { get; } = nullStrategy ?? NullConditionalRewrite.Rewrite;
+    public NullConditionalRewrite ExpressionNullStrategy { get; } = nullStrategy.ResolveFor(destinationType);
 
-    /// <summary>The policy of the mapping method. The expression default does not apply to it.</summary>
-    public NullConditionalRewrite MapNullStrategy { get; } = nullStrategy ?? NullConditionalRewrite.Ignore;
+    /// <summary>The policy of the mapping method. Auto applies only to the expression.</summary>
+    public NullConditionalRewrite MapNullStrategy { get; } =
+        nullStrategy is null or NullConditionalRewrite.Auto ? NullConditionalRewrite.Ignore : nullStrategy.Value;
     public SourceLocationModel? Location { get; } = location;
 }
 

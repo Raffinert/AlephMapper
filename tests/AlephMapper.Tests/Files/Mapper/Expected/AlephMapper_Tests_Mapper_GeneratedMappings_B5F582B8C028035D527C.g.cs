@@ -15,50 +15,40 @@ partial class Mapper
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Null handling strategy: Null-conditional operators are rewritten as explicit null checks for better compatibility.
+    /// Null handling strategy: Null-conditional operators are ignored and treated as regular member access.
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.SourceDto, bool>> BornInKyivAndOlder35Expression() =>
-        source => (source.BirthInfo != null
-            ? (source.BirthInfo.Address)
-            : (string)null) == "Kyiv" && (source.BirthInfo != null
-            ? (source.BirthInfo.Age)
-            : (int?)null) > 35 && (source.BirthInfo != null
-            ? (source.BirthInfo.Age)
-            : (int?)null) < 65;
+        source => source.BirthInfo.Address == "Kyiv" && (int?)source.BirthInfo.Age > 35 && (int?)source.BirthInfo.Age < 65;
 
     /// <summary>
     /// This is an auto-generated expression companion for <see cref="BornInKyiv(global::AlephMapper.Tests.BirthInfo)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Null handling strategy: Null-conditional operators are rewritten as explicit null checks for better compatibility.
+    /// Null handling strategy: Null-conditional operators are ignored and treated as regular member access.
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.BirthInfo, bool>> BornInKyivExpression() =>
-        source => (source != null
-            ? (source.Address)
-            : (string)null) == "Kyiv";
+        source => source.Address == "Kyiv";
 
     /// <summary>
     /// This is an auto-generated expression companion for <see cref="Younger65(global::AlephMapper.Tests.BirthInfo)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Null handling strategy: Null-conditional operators are rewritten as explicit null checks for better compatibility.
+    /// Null handling strategy: Null-conditional operators are ignored and treated as regular member access.
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.BirthInfo, bool>> Younger65Expression() =>
-        source => (source != null
-            ? (source.Age)
-            : (int?)null) < 65;
+        source => (int?)source.Age < 65;
 
     /// <summary>
     /// This is an auto-generated expression companion for <see cref="LivesIn(global::AlephMapper.Tests.BirthInfo)"/>.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Null handling strategy: Null-conditional operators are rewritten as explicit null checks for better compatibility.
+    /// Null handling strategy: Null-conditional operators are ignored and treated as regular member access.
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.BirthInfo, bool>> LivesInExpression() =>

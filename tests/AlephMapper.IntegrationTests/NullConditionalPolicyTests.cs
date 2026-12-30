@@ -1,0 +1,97 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace AlephMapper.IntegrationTests;
+
+public class NullPolicyDto
+{
+    public int Id { get; set; }
+    public int? DepartmentId { get; set; }
+    public NullPolicyDepartmentDto? Department { get; set; }
+}
+
+public class NullPolicyDepartmentDto
+{
+    public int Id { get; set; }
+    public string? Name { get; set; }
+}
+
+[Projectable]
+public static partial class NullPolicyMapper
+{
+    public static bool ManagerIsInEngineering(Employee employee) => employee.Manager?.Department?.Name == "Engineering";
+
+    public static bool HasNoDepartment(Employee employee) => employee.Department?.Id == null;
+
+    public static bool HasDepartmentId(Employee employee) => (employee.Department?.Id ?? 0) > 0;
+
+    public static NullPolicyDto Map(Employee employee) => new()
+    {
+        Id = employee.Id,
+        DepartmentId = employee.Department?.Id,
+        Department = employee.Department?.ToPolicyDto()
+    };
+
+    public static NullPolicyDepartmentDto ToPolicyDto(this Department department) => new()
+    {
+        Id = department.Id,
+        Name = department.Name
+    };
+}
+
+public class NullConditionalPolicyTests
+{
+    [Test]
+    public async Task Predicate_is_translated_without_a_null_check_and_matches_the_original()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync();
+        await AddEmployeeWithoutDepartment(database.Context);
+        var employees = await database.Context.Employees
+            .Include(employee => employee.Department)
+            .Include(employee => employee.Manager!.Department)
+            .ToListAsync();
+
+        var query = database.Context.Employees.Where(NullPolicyMapper.ManagerIsInEngineeringExpression());
+
+        await Assert.That(query.ToQueryString()).DoesNotContain("CASE");
+        await AssertSameEmployees(query, employees.Where(NullPolicyMapper.ManagerIsInEngineering));
+        await AssertSameEmployees(
+            database.Context.Employees.Where(NullPolicyMapper.HasNoDepartmentExpression()),
+            employees.Where(NullPolicyMapper.HasNoDepartment));
+        await AssertSameEmployees(
+            database.Context.Employees.Where(NullPolicyMapper.HasDepartmentIdExpression()),
+            employees.Where(NullPolicyMapper.HasDepartmentId));
+    }
+
+    [Test]
+    public async Task Projection_returns_null_for_a_missing_nested_object()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync();
+        var id = await AddEmployeeWithoutDepartment(database.Context);
+
+        var result = await database.Context.Employees
+            .Where(employee => employee.Id == id)
+            .Select(NullPolicyMapper.MapExpression())
+            .SingleAsync();
+
+        await Assert.That(result.DepartmentId).IsNull();
+        await Assert.That(result.Department).IsNull();
+    }
+
+    private static async Task<int> AddEmployeeWithoutDepartment(ComprehensiveTestDbContext context)
+    {
+        var employee = new Employee { FirstName = "No", LastName = "Department", Email = "none@example.test" };
+        context.Employees.Add(employee);
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+        return employee.Id;
+    }
+
+    private static async Task AssertSameEmployees(IQueryable<Employee> query, IEnumerable<Employee> expected)
+    {
+        var actualIds = await query.Select(employee => employee.Id).OrderBy(id => id).ToListAsync();
+        var expectedIds = expected.Select(employee => employee.Id).OrderBy(id => id).ToList();
+
+        await Assert.That(expectedIds).IsNotEmpty();
+        await Assert.That(string.Join(",", actualIds)).IsEqualTo(string.Join(",", expectedIds));
+    }
+}

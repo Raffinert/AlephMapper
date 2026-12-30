@@ -39,11 +39,12 @@ Collections are skipped by default. Opt into `[Updatable(CollectionProperties = 
 
 | `NullConditionalRewrite` | Generated expression behavior |
 |---|---|
-| `Ignore` | Removes `?.`; `source.Address?.City` becomes member access `source.Address.City`. This may change behavior for null navigation. Default before 0.10.0. |
-| `Rewrite` (default) | Emits explicit null checks, preserving the intended conditional semantics where supported. |
+| `Ignore` | Removes `?.`; `source.Address?.City` becomes member access `source.Address.City`. A value-type result stays nullable: `(int?)source.Address.Number`. The expression throws for a missing object when run in memory. Default before 0.10.0. |
+| `Auto` (default) | `Ignore` when the mapping returns `bool` (a predicate for `Where`), otherwise `Rewrite`. |
+| `Rewrite` | Emits explicit null checks, preserving the intended conditional semantics where supported. |
 | `None` | Refuses unsupported `?.` expression generation with `AM0017` rather than emitting invalid expression trees. |
 
-Use `[Projectable(NullConditionalRewrite = NullConditionalRewrite.Ignore)]` at the method or class only when removing the null check is intended. `[Adapt]` has its own setting: when it is not set, the expression uses `Rewrite` and the generated mapping method uses `Ignore`; an explicit value applies to both. This setting affects generated expression behavior, not the original handwritten C# method.
+Use `[Projectable(NullConditionalRewrite = NullConditionalRewrite.Ignore)]` at the method or class only when removing the null check is intended. `[Adapt]` has its own setting: with `Auto`, the expression follows the rule above and the generated mapping method uses `Ignore`; any other value applies to both. This setting affects generated expression behavior, not the original handwritten C# method.
 
 For nullable extension mapping, the safe idiom is a stable receiver such as `person.Address?.ToDto()` with `Rewrite`. It is not interchangeable with calling `MapAddress(person.Address)`. A receiver like `GetAddress()?.ToDto()` may be evaluated multiple times by a rewrite; AlephMapper skips unsafe expression generation with `AM0016`.
 

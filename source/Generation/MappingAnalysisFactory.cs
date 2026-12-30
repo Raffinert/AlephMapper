@@ -42,7 +42,7 @@ internal static class MappingAnalysisFactory
             semanticModel,
             HasAttribute(classSymbol, methodSymbol, typeof(ProjectableAttribute).FullName),
             HasAttribute(classSymbol, methodSymbol, typeof(UpdatableAttribute).FullName),
-            GetNullStrategy(methodSymbol) ?? GetNullStrategy(classSymbol) ?? NullConditionalRewrite.Rewrite,
+            (GetNullStrategy(methodSymbol) ?? GetNullStrategy(classSymbol)).ResolveFor(methodSymbol.ReturnType),
             GetCollectionPropertiesPolicy(methodSymbol) ?? GetCollectionPropertiesPolicy(classSymbol) ?? CollectionPropertiesPolicy.Skip,
             ExtractUsingDirectives(methodDeclaration),
             GetAdaptations(methodSymbol));
@@ -102,7 +102,7 @@ internal static class MappingAnalysisFactory
             new[] { receiver }.Concat(method.Parameters).ToArray(), method.ReturnType, body, model,
             SymbolHelpers.HasAttribute(member, typeof(ProjectableAttribute).FullName) || SymbolHelpers.HasAttribute(outer, typeof(ProjectableAttribute).FullName),
             member is IMethodSymbol && SymbolHelpers.HasAttribute(member, typeof(UpdatableAttribute).FullName),
-            GetNullStrategy(member) ?? GetNullStrategy(outer) ?? NullConditionalRewrite.Rewrite,
+            (GetNullStrategy(member) ?? GetNullStrategy(outer)).ResolveFor(method.ReturnType),
             member is IMethodSymbol ? GetCollectionPropertiesPolicy(member) ?? CollectionPropertiesPolicy.Skip : CollectionPropertiesPolicy.Skip,
             ExtractUsingDirectives(syntax), member is IMethodSymbol ? GetAdaptations(method) : [], member, receiver);
     }

@@ -92,12 +92,13 @@ This generates `UserGroupDto.GetProjectionExpression()`. A handwritten factory s
 
 ## Null-conditional expressions
 
-The default `NullConditionalRewrite.Rewrite` turns `?.` into an explicit null check, so generated expressions follow the handwritten C# method. `Ignore` was the default before 0.10.0.
+Expression trees do not allow `?.`, so generated expressions replace it according to `NullConditionalRewrite`. The default is `Auto`, which chooses by return type: `Ignore` for a mapping that returns `bool`, `Rewrite` for every other mapping. `Ignore` was the default for all mappings before 0.10.0.
 
 | Policy | Generated behavior |
 | --- | --- |
-| `Rewrite` (default) | Generates an explicit null check and conditional result; reports `AM0016` when the receiver cannot be repeated safely |
-| `Ignore` | Removes `?.`: `person.Address?.City` becomes `person.Address.City` |
+| `Auto` (default) | `Ignore` when the mapping returns `bool`, otherwise `Rewrite` |
+| `Rewrite` | Generates an explicit null check and conditional result; reports `AM0016` when the receiver cannot be repeated safely |
+| `Ignore` | Removes `?.`: `person.Address?.City` becomes `person.Address.City`. A value-type result stays nullable: `person.Address?.Number` becomes `(int?)person.Address.Number` |
 | `None` | Does not generate the expression for unsupported null-conditional syntax; reports `AM0017` |
 
 ```csharp
@@ -110,6 +111,17 @@ public static partial class PersonMapper
     };
 }
 ```
+
+Why the two cases differ:
+
+- **Projections need the check.** Without it, `Address = person.Address?.ToDto()` creates a DTO for an address that does not exist, and EF Core throws while reading its non-nullable columns.
+- **Predicates usually do not.** A database compares a missing value as no match. For a chain such as `person.Address?.Country?.Name == "UA"`, the check adds a `CASE` expression to the `WHERE` clause without changing the matched rows.
+
+Keep in mind:
+
+- An expression generated with `Ignore` throws `NullReferenceException` for a missing object when it runs in memory, for example after `Compile()` or with the EF Core in-memory provider. Call the original method, or select `Rewrite`.
+- The policy of the outer mapping applies to everything inlined into it. A `bool` helper called from a projection gets null checks there.
+- With `Ignore`, `[Adapt]` keeps a value type nullable only for direct member paths whose type is the same in the adapted source.
 
 Null-safe extension mappings can place a conditional at the call site:
 
@@ -192,10 +204,10 @@ Inspect the generated source for inlined helpers, adapted members, null handling
 For every `AMxxxx` ID, default severity, cause, fix, and missing-companion consequence, use the [diagnostic catalog](diagnostics.md). For exact companion signatures, see the [generated API reference](generated-api-reference.md).
 
 - **Missing generated method:** check that the mapper and its enclosing types are `partial`, the method is `static` with a single-expression body, and the attribute placement. For C# 14 extension members, verify Roslyn 5.0+ and the supported member forms (`AM0020`).
-- **Expression missing with `AM0016`:** a receiver such as `items.FirstOrDefault()?.Name` cannot be repeated for a null check. Move the member access into the query, as in `items.Select(item => item.Name).FirstOrDefault()`, or select `NullConditionalRewrite.Ignore`.
+- **Expression missing with `AM0016`:** a receiver such as `items.FirstOrDefault()?.Name` cannot be repeated for a null check. Move the member access into the query, as in `items.Select(item => item.Name).FirstOrDefault()`, or select `NullConditionalRewrite.Ignore`. Mappings that return `bool` use `Ignore` by default and are not affected.
 - **EF Core cannot translate a projection:** inspect the generated expression and the provider exception. A generated C# expression tree does not guarantee SQL translation.
 - **Helper was not inlined:** use a supported, visible method with a single-expression body, in a static class or in a type with an AlephMapper attribute; cyclic helper calls are rejected (`AM0002`/`AM0003`).
-- **Null reference after `?.`:** check whether the mapper selects `NullConditionalRewrite.Ignore`, which removes the null check. The default `Rewrite` keeps it.
+- **Null reference after `?.`:** `NullConditionalRewrite.Ignore` removes the null check, and mappings that return `bool` use it by default. Call the original method in memory, or select `Rewrite`.
 - **Adaptation failed:** check used members, constructors, destination writeability, and `Name` for expression generation. See the [`[Adapt]` guide](Adapt-Attribute.md).
 - **Generated member collision or invalid mapper class:** check diagnostics `AM0021`/`AM0022`.
 

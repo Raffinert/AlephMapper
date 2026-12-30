@@ -20,7 +20,7 @@ internal enum NullConditionalRewrite
     /// Ignore null-conditional operators in the generated expression tree
     /// </summary>
     /// <remarks>
-    /// <c>(A?.B)</c> is rewritten as expression: <c>(A.B)</c>
+    /// <c>(A?.B)</c> is rewritten as expression: <c>(A.B)</c>. A value-type result stays nullable: <c>(int?)A.B</c>
     /// </remarks>
     Ignore,
 
@@ -30,7 +30,16 @@ internal enum NullConditionalRewrite
     /// <remarks>
     /// <c>(A?.B)</c> is rewritten as expression: <c>(A != null ? A.B : null)</c>
     /// </remarks>
-    Rewrite
+    Rewrite,
+
+    /// <summary>
+    /// Uses <see cref="Ignore"/> when the mapping returns <see cref="bool"/>, and <see cref="Rewrite"/> otherwise
+    /// </summary>
+    /// <remarks>
+    /// Predicates are meant for <c>Where</c>, where SQL already treats a missing value as no match and an extra
+    /// null check only complicates the query. Projections need the check to produce <c>null</c>.
+    /// </remarks>
+    Auto
 }
 
 /// <summary>
@@ -43,7 +52,7 @@ internal sealed class ProjectableAttribute : Attribute
     /// <summary>
     /// Get or set how null-conditional operators are handled
     /// </summary>
-    public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Rewrite;
+    public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Auto;
 }
 
 /// <summary>
@@ -123,10 +132,10 @@ internal sealed class AdaptAttribute : Attribute
     /// Gets or sets how null-conditional operators are handled.
     /// </summary>
     /// <remarks>
-    /// When not set, only the generated expression rewrites null-conditional operators; the generated mapping
-    /// method uses <c>NullConditionalRewrite.Ignore</c>. A value set here applies to both.
+    /// <c>NullConditionalRewrite.Auto</c> applies to the generated expression; the generated mapping method then
+    /// uses <c>NullConditionalRewrite.Ignore</c>. Any other value applies to both.
     /// </remarks>
-    public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Rewrite;
+    public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Auto;
 }
 
 /// <summary>

@@ -12,11 +12,14 @@ public class NullConditionalDefaultTests
         using AlephMapper;
         using System.Collections.Generic;
         using System.Linq;
-        public class Address { public string? City { get; set; } }
+        public class Country { public string? Name { get; set; } public int Code { get; set; } }
+        public class Address { public string? City { get; set; } public int Number { get; set; } public Country? Country { get; set; } }
         public class Person { public Address? Address { get; set; } public List<Address> Others { get; set; } = new(); }
+        public class WideAddress { public long Number { get; set; } }
+        public class WidePerson { public WideAddress? Address { get; set; } }
         public class Employee { public Address? Address { get; set; } public List<Address> Others { get; set; } = new(); }
-        public class PersonDto { public string? City { get; set; } }
-        public class EmployeeDto { public string? City { get; set; } }
+        public class PersonDto { public string? City { get; set; } public long? Number { get; set; } }
+        public class EmployeeDto { public string? City { get; set; } public long? Number { get; set; } }
 
         """;
 
@@ -112,6 +115,95 @@ public class NullConditionalDefaultTests
 
         await Assert.That(diagnostics).IsEmpty();
         await Assert.That(generated).Contains("MapEmployee(global::Employee person) =>");
+    }
+
+    [Test]
+    public async Task Predicate_ignores_null_conditionals_by_default()
+    {
+        var (generated, diagnostics) = await Generate("""
+            [Projectable]
+            public static partial class Mapper
+            {
+                public static bool IsIn(Person person) => person.Address?.Country?.Name == "UA";
+                public static bool First(Person person) => person.Others.FirstOrDefault()?.City == "Kyiv";
+            }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(Member(generated, "IsInExpression")).Contains("person.Address.Country.Name == \"UA\"");
+        await Assert.That(Member(generated, "FirstExpression")).Contains("person.Others.FirstOrDefault().City == \"Kyiv\"");
+    }
+
+    [Test]
+    public async Task Predicate_inlined_into_a_projection_uses_the_policy_of_the_projection()
+    {
+        var (generated, _) = await Generate("""
+            [Projectable]
+            public static partial class Mapper
+            {
+                public static bool HasCity(Person person) => person.Address?.City != null;
+                public static PersonDto Map(Person person) => new() { City = HasCity(person) ? "yes" : "no" };
+            }
+            """);
+
+        await Assert.That(Member(generated, "HasCityExpression")).DoesNotContain("person.Address != null");
+        await Assert.That(Member(generated, "MapExpression")).Contains("person.Address != null");
+    }
+
+    [Test]
+    [Arguments("Auto", false)]
+    [Arguments("Rewrite", true)]
+    [Arguments("Ignore", false)]
+    public async Task Method_policy_overrides_the_class_policy_for_a_predicate(string policy, bool expectNullCheck)
+    {
+        var classPolicy = policy == "Rewrite" ? "Ignore" : "Rewrite";
+        var (generated, _) = await Generate($$"""
+            [Projectable(NullConditionalRewrite = NullConditionalRewrite.{{classPolicy}})]
+            public static partial class Mapper
+            {
+                [Projectable(NullConditionalRewrite = NullConditionalRewrite.{{policy}})]
+                public static bool InKyiv(Person person) => person.Address?.City == "Kyiv";
+            }
+            """);
+
+        await Assert.That(generated.Contains("person.Address != null")).IsEqualTo(expectNullCheck);
+    }
+
+    [Test]
+    public async Task Ignore_keeps_value_types_nullable()
+    {
+        var (generated, _) = await Generate("""
+            [Projectable(NullConditionalRewrite = NullConditionalRewrite.Ignore)]
+            public static partial class Mapper
+            {
+                public static int Number(Person person) => person.Address?.Number ?? -1;
+                public static int Code(Person person) => person.Address?.Country?.Code ?? -1;
+                public static bool HasNoNumber(Person person) => person.Address?.Number == null;
+                public static bool Large(Person person) => (person.Address?.Number ?? 0) > 5;
+                public static string? City(Person person) => person.Address?.City;
+            }
+            """);
+
+        await Assert.That(Member(generated, "NumberExpression")).Contains("(int?)person.Address.Number ?? -1");
+        await Assert.That(Member(generated, "CodeExpression")).Contains("(int?)person.Address.Country.Code ?? -1");
+        await Assert.That(Member(generated, "HasNoNumberExpression")).Contains("(int?)person.Address.Number == null");
+        await Assert.That(Member(generated, "CityExpression")).Contains("person => person.Address.City;");
+    }
+
+    [Test]
+    public async Task Adapted_mapping_method_casts_only_when_the_member_type_is_unchanged()
+    {
+        var (generated, _) = await Generate("""
+            public static partial class Mapper
+            {
+                [Adapt(typeof(Employee), typeof(EmployeeDto), Name = "MapEmployee")]
+                [Adapt(typeof(WidePerson), typeof(EmployeeDto), Name = "MapWide", Generate = AdaptGeneration.Map)]
+                public static PersonDto Map(Person person) => new() { Number = person.Address?.Number };
+            }
+            """);
+
+        await Assert.That(Member(generated, "MapEmployee")).Contains("Number = (int?)person.Address.Number");
+        await Assert.That(Member(generated, "MapWide")).Contains("Number = person.Address.Number");
     }
 
     private static string Member(string generated, string name) =>

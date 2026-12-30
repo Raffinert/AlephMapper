@@ -8,9 +8,9 @@ Classic mappings are `static` methods in a `partial` class, record, or struct, w
 
 | Attribute | Targets | Default |
 | --- | --- | --- |
-| `[Projectable]` | Class, method, property | `NullConditionalRewrite.Rewrite` |
+| `[Projectable]` | Class, method, property | `NullConditionalRewrite.Auto`: `Ignore` for a `bool` result, otherwise `Rewrite` |
 | `[Updatable]` | Class, method | `CollectionPropertiesPolicy.Skip` |
-| `[Adapt]` | Method | `Map | Expression`, `NullConditionalRewrite.Rewrite` for the expression and `Ignore` for the mapping method; `Name` is required for expression generation |
+| `[Adapt]` | Method | `Map | Expression`, `NullConditionalRewrite.Auto` for the expression and `Ignore` for the mapping method; `Name` is required for expression generation |
 
 Generated companions are public static members of the containing mapper class. The handwritten method keeps its own declared accessibility and ordinary C# behavior. The generated members carry method type parameters and constraints where supported; `[Adapt]` on a generic mapping method reports [AM0018](diagnostics.md#am0018).
 
@@ -41,7 +41,7 @@ The first mapping parameter becomes the lambda parameter; later parameters becom
 
 For representative SQL-shape assertions and their limits, see the [SQLite translation evidence](sqlite-translation-evidence.md).
 
-The generator does not add a universal null-source guard to ordinary mappings or projection factories. If a body dereferences its source, a null source follows that body's C# or expression semantics. For `?.`, the default `Rewrite` policy keeps the null check in generated expressions and requires a stable receiver; `Ignore` removes the conditional.
+The generator does not add a universal null-source guard to ordinary mappings or projection factories. If a body dereferences its source, a null source follows that body's C# or expression semantics. For `?.`, the default `Auto` policy uses `Rewrite` in projections, which keeps the null check and requires a stable receiver, and `Ignore` in mappings that return `bool`, which removes the conditional.
 
 ## Predicate factory
 

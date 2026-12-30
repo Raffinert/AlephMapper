@@ -66,7 +66,7 @@ internal static class AdaptationMemberEmitter
                 continue;
             }
 
-            var inliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, false, adaptation.MapNullStrategy, details.NullablePolicy);
+            var inliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, false, adaptation.MapNullStrategy, details.NullablePolicy, context: CreateContext(mapping, adaptation));
             var inlinedBody = ((ExpressionSyntax)inliner.Visit(mapping.BodyExpression)!)
                 .WithoutLeadingTrivia()
                 .WithoutTrailingTrivia();
@@ -139,7 +139,7 @@ internal static class AdaptationMemberEmitter
             {
                 // Without an explicit policy only the expression rewrites null-conditionals, so it needs its own
                 // body, and a receiver that cannot be rewritten must not remove the other companions.
-                var expressionInliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, false, adaptation.ExpressionNullStrategy, details.NullablePolicy);
+                var expressionInliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, false, adaptation.ExpressionNullStrategy, details.NullablePolicy, context: CreateContext(mapping, adaptation));
                 var inlinedExpressionBody = ((ExpressionSyntax)expressionInliner.Visit(mapping.BodyExpression)!)
                     .WithoutLeadingTrivia()
                     .WithoutTrailingTrivia();
@@ -261,6 +261,9 @@ internal static class AdaptationMemberEmitter
             }
         }
     }
+
+    private static InliningContext CreateContext(MappingAnalysis mapping, AdaptationAnalysis adaptation) =>
+        new() { AdaptedSource = (mapping.Parameters[0], adaptation.SourceType) };
 
     private static void EmitMapMember(
         MappingMethodDetails details,

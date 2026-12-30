@@ -17,4 +17,7 @@ internal sealed class InliningContext
     public List<UnsupportedSwitchPatternInfo> UnsupportedSwitchPatterns { get; } = [];
     public List<(ISymbol Member, string Reason)> UnsupportedExtensions { get; } = [];
     public INamedTypeSymbol? OutputType { get; set; }
+
+    /// <summary>The source parameter of an adapted template and the type that replaces its declared type.</summary>
+    public (IParameterSymbol Parameter, INamedTypeSymbol Type)? AdaptedSource { get; set; }
 }

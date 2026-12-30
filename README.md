@@ -219,20 +219,28 @@ C# 14 extension methods support projections, updates, and adaptations. Extension
 
 ## Null handling
 
-Generated expressions keep null-conditional behavior by default: `NullConditionalRewrite.Rewrite` turns `?.` into an explicit null check, because expression trees do not allow `?.` itself.
+Expression trees do not allow `?.`, so AlephMapper has to replace it. By default (`NullConditionalRewrite.Auto`), the return type decides how:
 
 ```csharp
 [Projectable]
 public static partial class PersonMapper
 {
+    // For Select: becomes a null check, so a missing address produces null.
+    // person.Address != null ? person.Address.City : null
     public static PersonDto ToDto(Person person) => new()
     {
         City = person.Address?.City
     };
+
+    // For Where: returns bool, so ?. is removed and the SQL stays simple.
+    // person.Address.City == "Kyiv"
+    public static bool IsInKyiv(Person person) => person.Address?.City == "Kyiv";
 }
 ```
 
-The generated expression contains `person.Address != null ? person.Address.City : null`. The check repeats the receiver, so a receiver that cannot be repeated safely, such as `people.FirstOrDefault()?.Name`, reports `AM0016` and its companion is not generated. Use `NullConditionalRewrite.Ignore` to remove `?.` instead, for example when the provider handles null navigations itself. Before 0.10.0, `Ignore` was the default. See [advanced usage](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md) for the null policies and their limits.
+A database treats a missing value as no match, but a compiled predicate expression throws `NullReferenceException` for a missing `Address`. In memory, call the original method instead.
+
+The null check repeats the receiver, so in a projection a receiver such as `people.FirstOrDefault()?.Name` reports `AM0016` and no expression is generated. Set `NullConditionalRewrite.Rewrite` or `Ignore` to choose the behavior yourself. Before 0.10.0, `Ignore` was the default for everything. See [advanced usage](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md#null-conditional-expressions) for the policies and their limits.
 
 ## How it compares
 
