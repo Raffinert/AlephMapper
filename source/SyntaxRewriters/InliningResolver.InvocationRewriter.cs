@@ -115,7 +115,7 @@ internal sealed partial class InliningResolver(
             if (value is not (IdentifierNameSyntax or MemberAccessExpressionSyntax or
                 ElementAccessExpressionSyntax or InvocationExpressionSyntax or
                 LiteralExpressionSyntax or ThisExpressionSyntax or BaseExpressionSyntax or
-                ParenthesizedExpressionSyntax))
+                ParenthesizedExpressionSyntax) && !value.IsKind(SyntaxKind.SuppressNullableWarningExpression))
                 value = ParenthesizedExpression(value);
             return value.WithTriviaFrom(node);
         }

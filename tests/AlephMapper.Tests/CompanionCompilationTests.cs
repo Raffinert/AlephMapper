@@ -570,6 +570,27 @@ public class CompanionCompilationTests
     }
 
     [Test]
+    [Arguments("static int Get(Box<int> b) => b.Value;", "Id = H.Get(s.Numbers!)", "Id = s.Numbers!.Value")]
+    [Arguments("static int Get(this Box<int> b, Box<int> other) => b.Value + other.Value;", "Id = s.Count.Get(s.Numbers!)", "Id = s.Count.Value + s.Numbers!.Value")]
+    [Arguments("static int Get(Box<int> a, Box<int> b) => a.Value - b.Value;", "Id = H.Get(b: s.Numbers!, a: s.Count)", "Id = s.Count.Value - s.Numbers!.Value")]
+    [Arguments("static T Get<T>(Box<T> b) => b.Value;", "Id = H.Get((s.Numbers!)), Name = H.Get(s.Notes!)", "Id = (s.Numbers!).Value")]
+    [Arguments("static int Get(Box<int>? b) => b!.Value;", "Id = H.Get(s.Numbers!)", "Id = s.Numbers!.Value")]
+    [Arguments("static int? Get(Box<int>? b) => b?.Value;", "Rank = H.Get(s.Numbers!)", "? (s.Numbers!.Value)")]
+    [Arguments("static int Get(Box<int> b) => b.Value;", "Id = H.Get(H.Same(s.Numbers!)!)", "Id = s.Numbers!.Value")]
+    [Arguments("static string Get(string v) => v + v;", "Name = H.Get(null!)", "Name = ((string)(null!)) + ((string)(null!))")]
+    [Arguments("static string Get(string v) => v + v;", "Name = H.Get(default!)", "Name = ((string)(default!)) + ((string)(default!))")]
+    public async Task Null_forgiving_argument_does_not_prevent_inlining(string helper, string members, string expected)
+    {
+        var (generated, diagnostics) = await Generate(GenericModels +
+            "public static class H { public " + helper + " public static Box<int>? Same(Box<int> v) => v; }\n" +
+            "public static partial class M { [Projectable, Updatable] public static Target Map(Source s) => new() { " + members + " }; }");
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).DoesNotContain("H.");
+        await Assert.That(generated).Contains(expected);
+    }
+
+    [Test]
     public async Task Null_check_of_a_parameter_that_is_never_null_is_constant()
     {
         var (generated, diagnostics) = await Generate("""

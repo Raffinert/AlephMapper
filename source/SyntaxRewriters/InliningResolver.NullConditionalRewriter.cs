@@ -67,7 +67,7 @@ internal partial class InliningResolver
         }
 
         var checkedReceiver = lowering == NullConditionalLowering.NullCheck && options.NullablePolicy.WarningsEnabled &&
-                              !NullConditionalAnalyzer.HasTrackedNullState(receiver)
+                              !IsNullForgiving(receiver) && !NullConditionalAnalyzer.HasTrackedNullState(receiver)
             ? PostfixUnaryExpression(SyntaxKind.SuppressNullableWarningExpression, receiver.WithoutTrailingTrivia())
                 .WithTrailingTrivia(receiver.GetTrailingTrivia())
             : receiver;

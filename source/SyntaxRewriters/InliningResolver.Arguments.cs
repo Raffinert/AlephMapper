@@ -1,6 +1,7 @@
 #nullable enable
 
 using System.Collections.Generic;
+using System.Linq;
 using AlephMapper.Helpers;
 using AlephMapper.Models;
 using Microsoft.CodeAnalysis;
@@ -19,7 +20,9 @@ internal sealed partial class InliningResolver
         if (original is null || !CanQuerySemanticModel(original)) return rewritten;
         var info = model.GetTypeInfo(original);
         var converted = expectedType ?? info.ConvertedType;
-        if (converted is null || SymbolEqualityComparer.Default.Equals(info.Type, converted)) return rewritten;
+        // default takes its type from the parameter, which is replaced.
+        if (converted is null || SymbolEqualityComparer.Default.Equals(info.Type, converted) &&
+            !Unwrap(original).IsKind(SyntaxKind.DefaultLiteralExpression)) return rewritten;
         return ParenthesizedExpression(CastExpression(ParseTypeName(TypeName(converted)), ParenthesizedExpression(rewritten)));
     }
 
@@ -53,7 +56,7 @@ internal sealed partial class InliningResolver
         }
         foreach (var argument in node.ArgumentList.Arguments)
         {
-            if (!CanQuerySemanticModel(argument) || model.GetOperation(argument) is not IArgumentOperation { Parameter: { } bound })
+            if (!CanQuerySemanticModel(argument) || GetParameter(node, argument) is not { } bound)
                 return false;
             // Operations normally expose the unreduced static parameter. Account for
             // reduced symbols too; keys always belong to the original callee declaration.
@@ -66,6 +69,37 @@ internal sealed partial class InliningResolver
         }
         // Optional/expanded params are not silently invented during source expansion.
         return substitutions.Count == mapping.Parameters.Count;
+    }
+
+    /// <summary>Returns the expression without parentheses and <c>!</c>.</summary>
+    private static ExpressionSyntax Unwrap(ExpressionSyntax expression) => expression switch
+    {
+        ParenthesizedExpressionSyntax parenthesized => Unwrap(parenthesized.Expression),
+        PostfixUnaryExpressionSyntax postfix when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression) => Unwrap(postfix.Operand),
+        _ => expression
+    };
+
+    private static bool IsNullForgiving(ExpressionSyntax expression) =>
+        expression is ParenthesizedExpressionSyntax parenthesized
+            ? IsNullForgiving(parenthesized.Expression)
+            : expression.IsKind(SyntaxKind.SuppressNullableWarningExpression);
+
+    public override SyntaxNode? VisitPostfixUnaryExpression(PostfixUnaryExpressionSyntax node)
+    {
+        var rewritten = base.VisitPostfixUnaryExpression(node);
+        // An inserted argument can already end with !, and the compiler rejects x!!.
+        return rewritten is PostfixUnaryExpressionSyntax postfix &&
+               postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression) && IsNullForgiving(postfix.Operand)
+            ? postfix.Operand.WithTriviaFrom(postfix)
+            : rewritten;
+    }
+
+    private IParameterSymbol? GetParameter(InvocationExpressionSyntax call, ArgumentSyntax argument)
+    {
+        if (model.GetOperation(argument) is IArgumentOperation operation) return operation.Parameter;
+        // The operation of F(x!) belongs to x, not to the argument.
+        return (model.GetOperation(call) as IInvocationOperation)?.Arguments.FirstOrDefault(candidate =>
+            candidate.ArgumentKind == ArgumentKind.Explicit && argument.Contains(candidate.Syntax))?.Parameter;
     }
 
     private ExpressionSyntax BindReceiver(ExpressionSyntax receiver, bool alreadyVisited, ITypeSymbol type,
