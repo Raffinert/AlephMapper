@@ -27,7 +27,7 @@ internal enum NullConditionalLowering
 /// <summary>Answers the questions that decide how a null-conditional operator is generated.</summary>
 internal static class NullConditionalAnalyzer
 {
-    public const string RepeatableLinqCallAnnotation = "AlephMapper.RepeatableLinqCall";
+    public const string RepeatableCallAnnotation = "AlephMapper.RepeatableCall";
 
     public static NullConditionalLowering ChooseLowering(
         ConditionalAccessExpressionSyntax node,
@@ -195,24 +195,34 @@ internal static class NullConditionalAnalyzer
     public static bool CanSafelyRepeat(ExpressionSyntax receiver) =>
         receiver.DescendantNodesAndSelf().All(static node => node switch
         {
-            InvocationExpressionSyntax => node.HasAnnotations(RepeatableLinqCallAnnotation),
+            InvocationExpressionSyntax => node.HasAnnotations(RepeatableCallAnnotation),
             BaseObjectCreationExpressionSyntax or ElementAccessExpressionSyntax or AssignmentExpressionSyntax or
                 WithExpressionSyntax or AwaitExpressionSyntax or ThrowExpressionSyntax => false,
             _ => !node.IsKind(SyntaxKind.PreIncrementExpression) && !node.IsKind(SyntaxKind.PreDecrementExpression) &&
                  !node.IsKind(SyntaxKind.PostIncrementExpression) && !node.IsKind(SyntaxKind.PostDecrementExpression)
         });
 
+    private static bool IsPureMethod(IMethodSymbol method) =>
+        method.ContainingType is { } type &&
+        (type.SpecialType == SpecialType.System_String ||
+         type.ToDisplayString() switch
+         {
+             "System.Math" => true,
+             // The order changes with every call.
+             "System.Linq.Enumerable" or "System.Linq.Queryable" => method.Name != "Shuffle",
+             _ => false
+         });
+
     /// <summary>
-    /// Returns whether the call is a LINQ operator that gives the same result when it is repeated. The rewritten tree
-    /// has no symbols, so the answer is stored in an annotation while the original call is still available.
+    /// Returns whether the call is a LINQ operator or a method of <c>string</c> or <c>Math</c>, which give the same
+    /// result when they are repeated. The rewritten tree has no symbols, so the answer is stored in an annotation while the original call is still available.
     /// </summary>
-    public static bool IsRepeatableLinqCall(
+    public static bool IsRepeatableCall(
         InvocationExpressionSyntax original, InvocationExpressionSyntax rewritten, SemanticModel model)
     {
         if (original.SyntaxTree != model.SyntaxTree ||
-            model.GetSymbolInfo(original).Symbol is not IMethodSymbol { Name: not "Shuffle" } method ||
-            method.ContainingType is not { Name: "Enumerable" or "Queryable" } type ||
-            type.ContainingNamespace.ToDisplayString() != "System.Linq")
+            model.GetSymbolInfo(original).Symbol is not IMethodSymbol method ||
+            !IsPureMethod(method))
         {
             return false;
         }

@@ -136,9 +136,10 @@ Address = person.Address?.ToDto()
 Unlike an ordinary static method call, this skips invocation for a null receiver. The null check repeats the receiver, so `Rewrite` accepts only receivers that are safe to evaluate twice:
 
 - member paths, such as `person.Address`;
-- LINQ queries from `Enumerable` or `Queryable`, such as `order.Lines.OrderBy(line => line.Id).FirstOrDefault()?.Name`.
+- LINQ queries from `Enumerable` or `Queryable`, such as `order.Lines.OrderBy(line => line.Id).FirstOrDefault()?.Name`;
+- calls to `string` and `Math` methods, such as `person.Name.Trim()`.
 
-Your own methods, indexers and object creation are rejected with `AM0016`, for example `GetAddress()?.ToDto()`. The same applies to method calls, indexers and object creation in the lambdas of a LINQ query, unless AlephMapper inlines the method, and to a delegate or method group passed instead of a lambda.
+Your own methods, indexers and object creation are rejected with `AM0016`, for example `GetAddress()?.ToDto()`. The same applies to other method calls, indexers and object creation in the lambdas of a LINQ query, unless AlephMapper inlines the method, and to a delegate or method group passed instead of a lambda.
 
 For a simple member, EF Core translates a repeated LINQ query to a single subquery. For a nested object, each selected member already needs its own subquery, and the check adds an `EXISTS`. When a compiled expression runs in memory, the query is evaluated twice.
 

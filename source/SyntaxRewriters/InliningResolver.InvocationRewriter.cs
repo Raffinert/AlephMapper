@@ -209,8 +209,8 @@ internal sealed partial class InliningResolver(
     {
         var rewritten = RewriteInvocation(node);
         return rewritten is InvocationExpressionSyntax call &&
-               NullConditionalAnalyzer.IsRepeatableLinqCall(node, call, model)
-            ? call.WithAdditionalAnnotations(new SyntaxAnnotation(NullConditionalAnalyzer.RepeatableLinqCallAnnotation))
+               NullConditionalAnalyzer.IsRepeatableCall(node, call, model)
+            ? call.WithAdditionalAnnotations(new SyntaxAnnotation(NullConditionalAnalyzer.RepeatableCallAnnotation))
             : rewritten;
     }
 

@@ -15,7 +15,7 @@ public class NullConditionalDefaultTests
         public class Country { public string? Name { get; set; } public int Code { get; set; } }
         public class Address { public string? City { get; set; } public int Number { get; set; } public Country? Country { get; set; } public List<Address> Nearby { get; set; } = new(); public int GetNumber() => Number; public System.DateTime? Built { get; set; } }
         public class Person { public System.DateTime? Born { get; set; } public Address? Address { get; set; } public List<Address> Others { get; set; } = new(); public Address? GetAddress() { return Address; } public List<Address> GetOthers() { return Others; } }
-        public class External { public static System.Func<Address, bool> Filter = a => true; public static bool IsGood(Address address) { return true; } }
+        public class External { public static System.Func<Address, bool> Filter = a => true; public static bool IsGood(Address address) { return true; } public static string Prefix() { return "K"; } }
         public class WideAddress { public long? Number { get; set; } }
         public class WidePerson { public WideAddress? Address { get; set; } }
         public class Employee { public Address? Address { get; set; } public List<Address> Others { get; set; } = new(); }
@@ -120,6 +120,10 @@ public class NullConditionalDefaultTests
 
     [Test]
     [Arguments("person.Others.FirstOrDefault()?.City")]
+    [Arguments("person.Others.Where(a => a.City!.Trim().StartsWith(\"K\")).FirstOrDefault()?.City")]
+    [Arguments("person.Others.Where(a => !string.IsNullOrEmpty(a.City)).FirstOrDefault()?.City")]
+    [Arguments("person.Others.OrderBy(a => System.Math.Abs(a.Number)).FirstOrDefault()?.City")]
+    [Arguments("person.Others.Where(a => a.City?.StartsWith(\"K\") == true).FirstOrDefault()?.City")]
     [Arguments("Enumerable.FirstOrDefault(person.Others)?.City")]
     [Arguments("person.Others.Where(a => a.Number > 5 && a.City != null).OrderBy(a => a.Number).FirstOrDefault()?.City")]
     [Arguments("person.Others.Where(IsLarge).FirstOrDefault()?.City")]
@@ -141,6 +145,7 @@ public class NullConditionalDefaultTests
     [Arguments("person.Others[0]?.City")]
     [Arguments("person.Others.Where(a => a.GetNumber() > 5).FirstOrDefault()?.City")]
     [Arguments("person.Others.Where(External.IsGood).FirstOrDefault()?.City")]
+    [Arguments("person.Others.Where(a => a.City!.StartsWith(External.Prefix())).FirstOrDefault()?.City")]
     [Arguments("person.Others.Where(External.Filter).FirstOrDefault()?.City")]
     [Arguments("person.GetOthers().FirstOrDefault()?.City")]
     [Arguments("person.Others.Select(a => new Address()).FirstOrDefault()?.City")]

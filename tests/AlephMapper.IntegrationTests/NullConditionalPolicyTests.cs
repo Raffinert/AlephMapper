@@ -17,6 +17,7 @@ public class FirstItemDto
     public int? AddressId { get; set; }
     public NullPolicyDepartmentDto? Address { get; set; }
     public string? SubordinateDepartment { get; set; }
+    public string? CityStartingWithL { get; set; }
 }
 
 public class NullPolicyDepartmentDto
@@ -87,6 +88,7 @@ public static partial class NullPolicyMapper
     {
         Id = employee.Id,
         City = employee.Addresses.OrderBy(address => address.Id).FirstOrDefault()?.City,
+        CityStartingWithL = employee.Addresses.Where(address => address.City.StartsWith("L")).OrderBy(address => Math.Abs(address.Id)).FirstOrDefault()?.City,
         AddressId = employee.Addresses.OrderBy(address => address.Id).FirstOrDefault()?.Id,
         Address = employee.Addresses.OrderBy(address => address.Id).FirstOrDefault()?.ToAddressDto(),
         SubordinateDepartment = employee.Subordinates.OrderBy(other => other.Id).FirstOrDefault()?.Department?.Name
@@ -258,6 +260,7 @@ public class NullConditionalPolicyTests
         var first = projected.Single(employee => employee.Id == manager.Id);
         await Assert.That(first.Address!.Name).IsEqualTo("Kyiv");
         await Assert.That(first.SubordinateDepartment).IsEqualTo("First item");
+        await Assert.That(first.CityStartingWithL).IsEqualTo("Lviv");
     }
 
     private static async Task<int> AddEmployeeWithoutDepartment(ComprehensiveTestDbContext context)
