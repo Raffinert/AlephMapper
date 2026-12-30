@@ -26,17 +26,18 @@ internal partial class InliningResolver
 
     public override SyntaxNode? VisitConditionalAccessExpression(ConditionalAccessExpressionSyntax node)
     {
-        if (options.NullPolicy == NullConditionalRewrite.None)
+        var canQueryModel = CanQuerySemanticModel(node);
+        var receiverType = canQueryModel ? NullConditionalAnalyzer.GetReceiverType(node, model, options) : null;
+        if (options.NullPolicy == NullConditionalRewrite.None && !NullConditionalAnalyzer.IsNeverNull(receiverType))
         {
             return VisitUnsupportedConditionalAccess(node);
         }
 
-        if (!CanQuerySemanticModel(node))
+        if (!canQueryModel)
         {
             return base.VisitConditionalAccessExpression(node);
         }
 
-        var receiverType = NullConditionalAnalyzer.GetReceiverType(node, model, options);
         var lowering = NullConditionalAnalyzer.ChooseLowering(node, receiverType, model, catalog, options, CurrentTarget);
         var receiver = (ExpressionSyntax)Visit(node.Expression)!;
         if (lowering == NullConditionalLowering.Preserve)

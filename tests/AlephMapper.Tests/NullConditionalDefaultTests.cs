@@ -360,6 +360,33 @@ public class NullConditionalDefaultTests
     }
 
     [Test]
+    [Arguments("Auto")]
+    [Arguments("Ignore")]
+    [Arguments("Rewrite")]
+    [Arguments("None")]
+    public async Task Adapted_struct_source_needs_no_null_check(string policy)
+    {
+        var (generated, diagnostics) = await Generate($$"""
+            public class Place { public string? City { get; set; } public int Number { get; set; } }
+            public struct PlaceValue { public string? City { get; set; } public int Number { get; set; } }
+            public class PlaceDto { public string? City { get; set; } public int? Number { get; set; } }
+            public class PlaceValueDto { public string? City { get; set; } public int? Number { get; set; } }
+            public static partial class Mapper
+            {
+                [Adapt(typeof(PlaceValue), typeof(PlaceValueDto), Name = "MapValue",
+                    Generate = AdaptGeneration.Map | AdaptGeneration.Expression | AdaptGeneration.Update,
+                    NullConditionalRewrite = NullConditionalRewrite.{{policy}})]
+                public static PlaceDto Map(Place? place) => new() { City = place?.City, Number = place?.Number };
+            }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(ExpressionMember(generated, "MapValue")).Contains("City = place.City");
+        await Assert.That(generated).DoesNotContain("place?.");
+        await Assert.That(generated).DoesNotContain("place != null");
+    }
+
+    [Test]
     public async Task Adapted_source_with_another_count_is_not_replaced()
     {
         var (generated, diagnostics) = await Generate("""

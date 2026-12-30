@@ -37,9 +37,7 @@ internal static class NullConditionalAnalyzer
         InliningOptions options,
         GenerationTarget target)
     {
-        // An adapted source can declare a struct where the template has a class, and a struct is never null.
-        if (options.NullPolicy == NullConditionalRewrite.Ignore ||
-            (receiverType is { IsValueType: true } && !IsNullableValueType(receiverType)))
+        if (options.NullPolicy == NullConditionalRewrite.Ignore || IsNeverNull(receiverType))
         {
             return NullConditionalLowering.Remove;
         }
@@ -64,12 +62,30 @@ internal static class NullConditionalAnalyzer
 
     /// <summary>Returns the type of the receiver, taking the adapted source into account.</summary>
     public static ITypeSymbol? GetReceiverType(
-        ConditionalAccessExpressionSyntax node, SemanticModel model, InliningOptions options) =>
-        options.AdaptedSource is { } adapted &&
-        TryGetSourcePath(node.Expression, adapted.Parameter, model) is { Count: > 0 } path &&
-        AdaptationValidator.TryResolveReadablePath(adapted.Type, path, out var member)
-            ? AdaptationValidator.GetMemberType(member!)
-            : model.GetTypeInfo(node.Expression).Type;
+        ConditionalAccessExpressionSyntax node, SemanticModel model, InliningOptions options)
+    {
+        if (options.AdaptedSource is { } adapted &&
+            TryGetSourcePath(node.Expression, adapted.Parameter, model) is { } path)
+        {
+            if (path.Count == 0)
+            {
+                return adapted.Type;
+            }
+
+            if (AdaptationValidator.TryResolveReadablePath(adapted.Type, path, out var member))
+            {
+                return AdaptationValidator.GetMemberType(member!);
+            }
+        }
+
+        return model.GetTypeInfo(node.Expression).Type;
+    }
+
+    /// <summary>
+    /// Returns whether <c>?.</c> cannot be applied to the type. An adapted source can use a struct where the template
+    /// has a class.
+    /// </summary>
+    public static bool IsNeverNull(ITypeSymbol? type) => type is { IsValueType: true } && !IsNullableValueType(type);
 
     public static bool IsNullableValueType(ITypeSymbol? type) =>
         type?.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
