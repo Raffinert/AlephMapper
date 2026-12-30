@@ -41,7 +41,7 @@ partial class EfCoreIgnoreMapper
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.Person, int?>> GetPersonAgeExpression() =>
-        person => (int?)person.BirthInfo.Age;
+        person => person.BirthInfo.Age;
 
     /// <summary>
     /// This is an auto-generated expression companion for <see cref="GetBirthPlace(global::AlephMapper.Tests.Person)"/>.

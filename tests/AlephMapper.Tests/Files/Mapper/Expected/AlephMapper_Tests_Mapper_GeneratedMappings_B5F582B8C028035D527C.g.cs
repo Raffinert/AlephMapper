@@ -19,7 +19,7 @@ partial class Mapper
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.SourceDto, bool>> BornInKyivAndOlder35Expression() =>
-        source => source.BirthInfo.Address == "Kyiv" && (int?)source.BirthInfo.Age > 35 && (int?)source.BirthInfo.Age < 65;
+        source => source.BirthInfo.Address == "Kyiv" && source.BirthInfo.Age > 35 && source.BirthInfo.Age < 65;
 
     /// <summary>
     /// This is an auto-generated expression companion for <see cref="BornInKyiv(global::AlephMapper.Tests.BirthInfo)"/>.
@@ -41,7 +41,7 @@ partial class Mapper
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.BirthInfo, bool>> Younger65Expression() =>
-        source => (int?)source.Age < 65;
+        source => source.Age < 65;
 
     /// <summary>
     /// This is an auto-generated expression companion for <see cref="LivesIn(global::AlephMapper.Tests.BirthInfo)"/>.

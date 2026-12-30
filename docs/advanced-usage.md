@@ -98,7 +98,7 @@ Expression trees do not allow `?.`, so generated expressions replace it accordin
 | --- | --- |
 | `Auto` (default) | `Ignore` when the mapping returns `bool`, otherwise `Rewrite` |
 | `Rewrite` | Generates an explicit null check and conditional result; reports `AM0016` when the receiver cannot be repeated safely |
-| `Ignore` | Removes `?.`: `person.Address?.City` becomes `person.Address.City`. A value-type result stays nullable: `person.Address?.Number` becomes `(int?)person.Address.Number` |
+| `Ignore` | Removes `?.`: `person.Address?.City` becomes `person.Address.City`. Where the code needs a nullable value type, a cast keeps it: `person.Address?.Number ?? -1` becomes `(int?)person.Address.Number ?? -1` |
 | `None` | Does not generate the expression for unsupported null-conditional syntax; reports `AM0017` |
 
 ```csharp
@@ -121,7 +121,7 @@ Keep in mind:
 
 - An expression generated with `Ignore` throws `NullReferenceException` for a missing object when it runs in memory, for example after `Compile()` or with the EF Core in-memory provider. Call the original method, or select `Rewrite`.
 - The policy of the outer mapping applies to everything inlined into it. A `bool` helper called from a projection gets null checks there.
-- With `Ignore`, `[Adapt]` keeps a value type nullable only for direct member paths whose type is the same in the adapted source.
+- With `Ignore`, `[Adapt]` adds the nullable cast only for direct member paths whose type is the same in the adapted source.
 
 Null-safe extension mappings can place a conditional at the call site:
 

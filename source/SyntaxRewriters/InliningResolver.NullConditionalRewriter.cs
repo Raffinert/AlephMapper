@@ -104,15 +104,16 @@ internal partial class InliningResolver
     }
 
     /// <summary>
-    /// <c>A?.Number</c> is <c>int?</c>, but <c>A.Number</c> is <c>int</c>. Keep the original type, because operators
-    /// such as <c>??</c> do not compile without it.
+    /// <c>A?.Number</c> is <c>int?</c>, but <c>A.Number</c> is <c>int</c>. Restore the original type where the
+    /// surrounding code depends on it, such as <c>??</c> or an inferred type argument.
     /// </summary>
     private ExpressionSyntax RestoreNullableValueType(ConditionalAccessExpressionSyntax node, ExpressionSyntax access)
     {
         if (!CanQuerySemanticModel(node) ||
             model.GetTypeInfo(node).Type is not INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } type ||
             model.GetTypeInfo(node.WhenNotNull).Type is not { } accessType ||
-            !SymbolEqualityComparer.Default.Equals(accessType, type.TypeArguments[0]))
+            !SymbolEqualityComparer.Default.Equals(accessType, type.TypeArguments[0]) ||
+            AcceptsNonNullableValue(node))
         {
             return access;
         }
@@ -132,6 +133,41 @@ internal partial class InliningResolver
             operand is MemberAccessExpressionSyntax or InvocationExpressionSyntax or ElementAccessExpressionSyntax
                 ? operand
                 : ParenthesizedExpression(operand));
+    }
+
+    /// <summary>
+    /// Returns whether the value is used where the compiler converts <c>int</c> to <c>int?</c> itself, or where both
+    /// types give the same result.
+    /// </summary>
+    private bool AcceptsNonNullableValue(ConditionalAccessExpressionSyntax node)
+    {
+        ExpressionSyntax value = node;
+        // In A?.B?.Number, the inner access is the result of the outer one and is used in the same place.
+        while (value.Parent is ParenthesizedExpressionSyntax ||
+               (value.Parent is ConditionalAccessExpressionSyntax outer && outer.WhenNotNull == value))
+        {
+            value = (ExpressionSyntax)value.Parent;
+        }
+
+        switch (value.Parent)
+        {
+            case AssignmentExpressionSyntax assignment when assignment.IsKind(SyntaxKind.SimpleAssignmentExpression):
+                return assignment.Right == value;
+
+            // The body of an inlined helper can end up in any context, so only the body of the mapping itself qualifies.
+            case ArrowExpressionClauseSyntax or ReturnStatementSyntax:
+                return _context.CallStack.Count == 0;
+
+            case BinaryExpressionSyntax binary when binary.Kind() is
+                SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression or
+                SyntaxKind.LessThanExpression or SyntaxKind.LessThanOrEqualExpression or
+                SyntaxKind.GreaterThanExpression or SyntaxKind.GreaterThanOrEqualExpression:
+                var other = model.GetTypeInfo(binary.Left == value ? binary.Right : binary.Left).Type;
+                return other is { IsValueType: true, OriginalDefinition.SpecialType: not SpecialType.System_Nullable_T };
+
+            default:
+                return false;
+        }
     }
 
     /// <summary>Returns the member names from the source parameter to the expression, including through <c>?.</c>.</summary>

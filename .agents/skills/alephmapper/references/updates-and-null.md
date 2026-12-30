@@ -39,7 +39,7 @@ Collections are skipped by default. Opt into `[Updatable(CollectionProperties = 
 
 | `NullConditionalRewrite` | Generated expression behavior |
 |---|---|
-| `Ignore` | Removes `?.`; `source.Address?.City` becomes member access `source.Address.City`. A value-type result stays nullable: `(int?)source.Address.Number`. The expression throws for a missing object when run in memory. Default before 0.10.0. |
+| `Ignore` | Removes `?.`; `source.Address?.City` becomes member access `source.Address.City`. Where the code needs a nullable value type, a cast keeps it: `(int?)source.Address.Number ?? -1`. The expression throws for a missing object when run in memory. Default before 0.10.0. |
 | `Auto` (default) | `Ignore` when the mapping returns `bool` (a predicate for `Where`), otherwise `Rewrite`. |
 | `Rewrite` | Emits explicit null checks, preserving the intended conditional semantics where supported. |
 | `None` | Refuses unsupported `?.` expression generation with `AM0017` rather than emitting invalid expression trees. |

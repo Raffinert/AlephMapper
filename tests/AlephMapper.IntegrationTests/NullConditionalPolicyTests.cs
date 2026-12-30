@@ -24,6 +24,8 @@ public static partial class NullPolicyMapper
 
     public static bool HasDepartmentId(Employee employee) => (employee.Department?.Id ?? 0) > 0;
 
+    public static bool IsNotInFirstDepartment(Employee employee) => employee.Department?.Id != 1;
+
     public static NullPolicyDto Map(Employee employee) => new()
     {
         Id = employee.Id,
@@ -60,6 +62,9 @@ public class NullConditionalPolicyTests
         await AssertSameEmployees(
             database.Context.Employees.Where(NullPolicyMapper.HasDepartmentIdExpression()),
             employees.Where(NullPolicyMapper.HasDepartmentId));
+        await AssertSameEmployees(
+            database.Context.Employees.Where(NullPolicyMapper.IsNotInFirstDepartmentExpression()),
+            employees.Where(NullPolicyMapper.IsNotInFirstDepartment));
     }
 
     [Test]

@@ -15,7 +15,7 @@ public class NullConditionalDefaultTests
         public class Country { public string? Name { get; set; } public int Code { get; set; } }
         public class Address { public string? City { get; set; } public int Number { get; set; } public Country? Country { get; set; } }
         public class Person { public Address? Address { get; set; } public List<Address> Others { get; set; } = new(); }
-        public class WideAddress { public long Number { get; set; } }
+        public class WideAddress { public long? Number { get; set; } }
         public class WidePerson { public WideAddress? Address { get; set; } }
         public class Employee { public Address? Address { get; set; } public List<Address> Others { get; set; } = new(); }
         public class PersonDto { public string? City { get; set; } public long? Number { get; set; } }
@@ -170,7 +170,7 @@ public class NullConditionalDefaultTests
     }
 
     [Test]
-    public async Task Ignore_keeps_value_types_nullable()
+    public async Task Ignore_keeps_a_value_type_nullable_where_the_code_depends_on_it()
     {
         var (generated, _) = await Generate("""
             [Projectable(NullConditionalRewrite = NullConditionalRewrite.Ignore)]
@@ -180,30 +180,53 @@ public class NullConditionalDefaultTests
                 public static int Code(Person person) => person.Address?.Country?.Code ?? -1;
                 public static bool HasNoNumber(Person person) => person.Address?.Number == null;
                 public static bool Large(Person person) => (person.Address?.Number ?? 0) > 5;
-                public static string? City(Person person) => person.Address?.City;
+                public static bool IsNull(Person person) => person.Address?.Number is null;
+                public static bool HasValue(Person person) => (person.Address?.Number).HasValue;
+                public static List<int?> Numbers(Person person) => person.Others.Select(a => a.Country?.Code).ToList();
+                public static int Inlined(Person person) => Optional(person) ?? -1;
+                public static int? Optional(Person person) => person.Address?.Number;
             }
             """);
 
         await Assert.That(Member(generated, "NumberExpression")).Contains("(int?)person.Address.Number ?? -1");
         await Assert.That(Member(generated, "CodeExpression")).Contains("(int?)person.Address.Country.Code ?? -1");
         await Assert.That(Member(generated, "HasNoNumberExpression")).Contains("(int?)person.Address.Number == null");
-        await Assert.That(Member(generated, "CityExpression")).Contains("person => person.Address.City;");
+        await Assert.That(Member(generated, "NumbersExpression")).Contains("(int?)a.Country.Code");
+        await Assert.That(Member(generated, "InlinedExpression")).Contains("(int?)person.Address.Number");
     }
 
     [Test]
-    public async Task Adapted_mapping_method_casts_only_when_the_member_type_is_unchanged()
+    public async Task Ignore_adds_no_cast_where_a_non_nullable_value_is_accepted()
+    {
+        var (generated, _) = await Generate("""
+            [Projectable(NullConditionalRewrite = NullConditionalRewrite.Ignore)]
+            public static partial class Mapper
+            {
+                public static PersonDto Map(Person person) => new() { Number = person.Address?.Number };
+                public static int? Number(Person person) => person.Address?.Number;
+                public static bool Large(Person person) => person.Address?.Number > 5;
+                public static bool Same(Person person) => 5 == (person.Address?.Country?.Code);
+                public static string? City(Person person) => person.Address?.City;
+            }
+            """);
+
+        await Assert.That(generated[generated.IndexOf("partial class Mapper", StringComparison.Ordinal)..]).DoesNotContain("(int?)");
+    }
+
+    [Test]
+    public async Task Adapted_mapping_method_does_not_narrow_a_member_with_another_type()
     {
         var (generated, _) = await Generate("""
             public static partial class Mapper
             {
                 [Adapt(typeof(Employee), typeof(EmployeeDto), Name = "MapEmployee")]
                 [Adapt(typeof(WidePerson), typeof(EmployeeDto), Name = "MapWide", Generate = AdaptGeneration.Map)]
-                public static PersonDto Map(Person person) => new() { Number = person.Address?.Number };
+                public static PersonDto Map(Person person) => new() { Number = person.Address?.Number ?? -1 };
             }
             """);
 
-        await Assert.That(Member(generated, "MapEmployee")).Contains("Number = (int?)person.Address.Number");
-        await Assert.That(Member(generated, "MapWide")).Contains("Number = person.Address.Number");
+        await Assert.That(Member(generated, "MapEmployee")).Contains("Number = (int?)person.Address.Number ?? -1");
+        await Assert.That(Member(generated, "MapWide")).Contains("Number = person.Address.Number ?? -1");
     }
 
     private static string Member(string generated, string name) =>

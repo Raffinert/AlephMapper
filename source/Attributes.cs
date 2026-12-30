@@ -20,7 +20,7 @@ internal enum NullConditionalRewrite
     /// Ignore null-conditional operators in the generated expression tree
     /// </summary>
     /// <remarks>
-    /// <c>(A?.B)</c> is rewritten as expression: <c>(A.B)</c>. A value-type result stays nullable: <c>(int?)A.B</c>
+    /// <c>(A?.B)</c> is rewritten as expression: <c>(A.B)</c>. Where the code needs a nullable value type, a cast keeps it: <c>(int?)A.B ?? 0</c>
     /// </remarks>
     Ignore,
 
