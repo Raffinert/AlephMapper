@@ -1,6 +1,6 @@
 # Projectable mapping and EF Core projections
 
-Use these patterns only when they match the installed AlephMapper version. The original mapping remains callable C#; the generated `<MethodName>Expression` is the projection factory. `[Projectable(Name = "{0}Projection")]` on a class or method sets another name, where `{0}` is the name of the mapping (0.10.0 and later). Versions after 0.10.0 also replace `{1}` with the source type and `{2}` with the result type, and accept the named forms `{Name}`, `{Source}` and `{Destination}`: `[Projectable(Name = "{Name}{Source}Expression")]` on a class gives overloads such as `ToDto(Person)` and `ToDto(Order)` different names, which avoids `AM0022`. A name on a class must contain a placeholder.
+Use these patterns only when they match the installed AlephMapper version. The original mapping remains callable C#; the generated `<MethodName>Expression` is the projection factory. `[Projectable(Name = "{0}Projection")]` on a class or method sets another name, where `{0}` is the name of the mapping (0.10.0 and later). Version 0.10.1 and later also replace `{1}` with the source type and `{2}` with the result type, and accept the named forms `{Name}`, `{Source}` and `{Destination}`: `[Projectable(Name = "{Name}{Source}Expression")]` on a class gives overloads such as `ToDto(Person)` and `ToDto(Order)` different names, which avoids `AM0022`. A name on a class must contain a placeholder.
 
 ## One mapping, two consumption modes
 
