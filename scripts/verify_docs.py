@@ -19,6 +19,7 @@ FIXTURE = ROOT / "examples/Documentation/Program.cs"
 PAGES = [
     ROOT / "README.md",
     ROOT / "CONTRIBUTING.md",
+    ROOT / "docs/why-alephmapper.md",
     ROOT / "docs/generated-api-reference.md",
     ROOT / "docs/diagnostics.md",
     ROOT / "docs/advanced-usage.md",
