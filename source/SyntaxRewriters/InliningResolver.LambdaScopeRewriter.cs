@@ -17,7 +17,7 @@ internal sealed partial class InliningResolver
         try
         {
             var parameter = RenameLambdaParameter(node.Parameter, ref count);
-            return node.WithParameter(parameter).WithBody((CSharpSyntaxNode)Visit(node.Body)!);
+            return node.WithParameter(parameter).WithBody(VisitLambdaBody(node));
         }
         finally { while (count-- > 0) _lambdaVariables.Pop(); }
     }
@@ -29,9 +29,24 @@ internal sealed partial class InliningResolver
         {
             var parameters = node.ParameterList.Parameters.Select(p => RenameLambdaParameter(p, ref count)).ToArray();
             return node.WithParameterList(node.ParameterList.WithParameters(SeparatedList(parameters)))
-                .WithBody((CSharpSyntaxNode)Visit(node.Body)!);
+                .WithBody(VisitLambdaBody(node));
         }
         finally { while (count-- > 0) _lambdaVariables.Pop(); }
+    }
+
+    private CSharpSyntaxNode VisitLambdaBody(LambdaExpressionSyntax node)
+    {
+        var isExpressionTree = CanQuerySemanticModel(node) &&
+            NullConditionalAnalyzer.IsExpressionTree(model.GetTypeInfo(node).ConvertedType);
+        if (isExpressionTree) _context.ExpressionLambdaDepth++;
+        try
+        {
+            return (CSharpSyntaxNode)Visit(node.Body)!;
+        }
+        finally
+        {
+            if (isExpressionTree) _context.ExpressionLambdaDepth--;
+        }
     }
 
     public override SyntaxNode? VisitAnonymousObjectMemberDeclarator(AnonymousObjectMemberDeclaratorSyntax node)

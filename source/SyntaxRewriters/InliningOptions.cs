@@ -22,10 +22,15 @@ internal enum GenerationTarget
 internal sealed class InliningOptions(
     GenerationTarget target,
     NullConditionalRewrite nullPolicy,
+    ITypeSymbol returnType,
     NullablePolicy nullablePolicy)
 {
     public GenerationTarget Target { get; } = target;
     public NullConditionalRewrite NullPolicy { get; } = nullPolicy;
+
+    /// <summary>Whether the outer mapping returns <c>bool</c>, so its expression is meant for <c>Where</c>.</summary>
+    public bool IsPredicate { get; } = returnType.SpecialType == SpecialType.System_Boolean;
+
     public NullablePolicy NullablePolicy { get; } = nullablePolicy;
 
     /// <summary>The source parameter of an adapted template and the type that replaces its declared type.</summary>

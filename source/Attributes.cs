@@ -33,11 +33,12 @@ internal enum NullConditionalRewrite
     Rewrite,
 
     /// <summary>
-    /// Uses <see cref="Ignore"/> when the mapping returns <see cref="bool"/>, and <see cref="Rewrite"/> otherwise
+    /// Uses <see cref="Rewrite"/>, except for member paths in a mapping that returns <see cref="bool"/>, which use <see cref="Ignore"/>
     /// </summary>
     /// <remarks>
-    /// Predicates are meant for <c>Where</c>, where SQL already treats a missing value as no match and an extra
-    /// null check only complicates the query. Projections need the check to produce <c>null</c>.
+    /// Predicates are meant for <c>Where</c>. For a path such as <c>A?.B?.C</c>, SQL already returns NULL when an
+    /// object is missing, and an extra null check only complicates the query. Calls and collection counts, such as
+    /// <c>A?.Items.Any()</c>, need the check to give the same result as C#.
     /// </remarks>
     Auto
 }
@@ -132,8 +133,8 @@ internal sealed class AdaptAttribute : Attribute
     /// Gets or sets how null-conditional operators are handled.
     /// </summary>
     /// <remarks>
-    /// <c>NullConditionalRewrite.Auto</c> applies to the generated expression; the generated mapping method then
-    /// uses <c>NullConditionalRewrite.Ignore</c>. Any other value applies to both.
+    /// <c>NullConditionalRewrite.Auto</c> applies to the generated expression; the generated mapping method keeps
+    /// the null-conditional operators. Any other value applies to both.
     /// </remarks>
     public NullConditionalRewrite NullConditionalRewrite { get; set; } = NullConditionalRewrite.Auto;
 }

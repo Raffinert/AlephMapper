@@ -42,9 +42,10 @@ internal sealed partial class InliningResolver
             var alreadyVisited = false;
             ExpressionSyntax? originalReceiver = null;
             if (node.Expression is MemberAccessExpressionSyntax access) receiver = access.Expression;
-            else if (node.Expression is MemberBindingExpressionSyntax && _conditionalAccessExpressionsStack.Count > 0)
+            else if (node.Expression is MemberBindingExpressionSyntax && _conditionalAccessExpressionsStack.Count > 0 &&
+                     _conditionalAccessExpressionsStack.Peek() is { } conditionalReceiver)
             {
-                receiver = _conditionalAccessExpressionsStack.Peek();
+                receiver = conditionalReceiver;
                 alreadyVisited = true;
                 originalReceiver = (node.Parent as ConditionalAccessExpressionSyntax)?.Expression;
             }

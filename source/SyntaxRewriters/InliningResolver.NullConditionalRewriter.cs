@@ -15,92 +15,160 @@ namespace AlephMapper.SyntaxRewriters;
 /// </summary>
 internal partial class InliningResolver
 {
-    private readonly Stack<ExpressionSyntax> _conditionalAccessExpressionsStack = new();
+    // The receivers that replace member bindings. A null entry keeps the bindings of a preserved operator.
+    private readonly Stack<ExpressionSyntax?> _conditionalAccessExpressionsStack = new();
+
+    /// <summary>The kind of code around the current node: a method body can contain expression trees.</summary>
+    private GenerationTarget CurrentTarget =>
+        options.Target == GenerationTarget.Method && _context.ExpressionLambdaDepth > 0
+            ? GenerationTarget.Expression
+            : options.Target;
 
     public override SyntaxNode? VisitConditionalAccessExpression(ConditionalAccessExpressionSyntax node)
     {
+        if (options.NullPolicy == NullConditionalRewrite.None)
+        {
+            return VisitUnsupportedConditionalAccess(node);
+        }
+
+        if (!CanQuerySemanticModel(node))
+        {
+            return base.VisitConditionalAccessExpression(node);
+        }
+
+        var receiverType = NullConditionalAnalyzer.GetReceiverType(node, model, options);
+        var lowering = NullConditionalAnalyzer.ChooseLowering(node, receiverType, model, catalog, options, CurrentTarget);
+        var receiver = (ExpressionSyntax)Visit(node.Expression)!;
+        if (lowering == NullConditionalLowering.Preserve)
+        {
+            return node.WithExpression(receiver).WithWhenNotNull(VisitWhenNotNull(node, null));
+        }
+
+        if (lowering == NullConditionalLowering.NullCheck && !NullConditionalAnalyzer.CanSafelyRepeat(receiver))
+        {
+            if (CurrentTarget == GenerationTarget.Method && options.NullPolicy == NullConditionalRewrite.Auto)
+            {
+                // An ordinary method can keep the receiver in a variable instead of repeating it.
+                var variable = Identifier("__amReceiver" + _context.ReceiverVariableCount++);
+                return CreateConditional(node,
+                    IsPatternExpression(receiver.WithoutTrivia().WithTrailingTrivia(Space),
+                        RecursivePattern()
+                            .WithPropertyPatternClause(PropertyPatternClause())
+                            .WithDesignation(SingleVariableDesignation(variable).WithLeadingTrivia(Space))
+                            .WithLeadingTrivia(Space)),
+                    VisitWhenNotNull(node, IdentifierName(variable)));
+            }
+
+            _context.UnsafeConditionalReceivers.Add(new UnsafeConditionalReceiverInfo(node.Expression));
+        }
+
+        var value = NullConditionalAnalyzer.IsNullableValueType(receiverType)
+            ? MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, receiver.WithoutTrivia(), IdentifierName("Value"))
+            : receiver;
+        var access = VisitWhenNotNull(node, value);
+        if (lowering == NullConditionalLowering.Remove)
+        {
+            // Nullable-flow diagnostics from the access follow the generated file's
+            // project-level nullable warning policy.
+            return RestoreNullableValueType(node, access);
+        }
+
+        if (CurrentTarget == GenerationTarget.Expression)
+        {
+            access = PreserveNullCheckOfProperty(node, access);
+        }
+
+        return CreateConditional(node,
+            BinaryExpression(
+                SyntaxKind.NotEqualsExpression,
+                receiver.WithoutTrivia().WithTrailingTrivia(Space),
+                LiteralExpression(SyntaxKind.NullLiteralExpression).WithLeadingTrivia(Space)),
+            access);
+    }
+
+    private ExpressionSyntax VisitUnsupportedConditionalAccess(ConditionalAccessExpressionSyntax node)
+    {
+        if (options.Target != GenerationTarget.Update)
+        {
+            _context.UnsupportedNullConditionals.Add(new UnsupportedNullConditionalInfo(node));
+        }
+
+        _conditionalAccessExpressionsStack.Push(node.Expression);
         try
         {
-            if (options.NullPolicy == NullConditionalRewrite.None)
-            {
-                if (options.Target != GenerationTarget.Update)
-                {
-                    _context.UnsupportedNullConditionals.Add(new UnsupportedNullConditionalInfo(node));
-                }
-
-                _conditionalAccessExpressionsStack.Push(node.Expression);
-                var rewritten = (ExpressionSyntax)base.VisitConditionalAccessExpression(node)!;
-                var annotated = rewritten.GetAnnotatedNodes(InlinedConditionalAnnotation).ToArray();
-                if (annotated.FirstOrDefault() is { } ann) return ann;
-                return rewritten;
-            }
-
-            var targetExpression = (ExpressionSyntax)(Visit(node.Expression) ?? node.Expression);
-            if (options.NullPolicy == NullConditionalRewrite.Rewrite &&
-                !NullConditionalAnalyzer.CanSafelyRepeat(targetExpression))
-            {
-                _context.UnsafeConditionalReceivers.Add(new UnsafeConditionalReceiverInfo(node.Expression));
-            }
-
-            _conditionalAccessExpressionsStack.Push(targetExpression);
-
-            var rewrittenWhenNotNull = (ExpressionSyntax)(Visit(node.WhenNotNull) ?? node.WhenNotNull);
-            rewrittenWhenNotNull = CreateMemberAccessFromDotPrefixedExpression(targetExpression, rewrittenWhenNotNull);
-
-            if (options.NullPolicy is NullConditionalRewrite.Ignore)
-            {
-                // Ignore the conditional access and simply return the accessed expression.
-                // Nullable-flow diagnostics from that access follow the generated file's
-                // project-level nullable warning policy.
-                return RestoreNullableValueType(node, rewrittenWhenNotNull);
-            }
-
-            if (options.NullPolicy is NullConditionalRewrite.Rewrite)
-            {
-                if (!CanQuerySemanticModel(node))
-                {
-                    return base.VisitConditionalAccessExpression(node);
-                }
-
-                var typeInfo = model.GetTypeInfo(node);
-                var convertedType = typeInfo.ConvertedType ?? typeInfo.Type;
-
-                if (convertedType is not null)
-                {
-                    // A null-conditional access always produces null when its receiver is null.
-                    // Its converted type can still be non-nullable when it is immediately consumed
-                    // by an expression such as `??`, so explicitly retain that nullability here.
-                    var castTypeName = TypeDisplay.ForSymbol(
-                        convertedType,
-                        NullableAnnotation.Annotated,
-                        options.NullablePolicy);
-
-                    var nullBranch = CastExpression(
-                        ParseTypeName(castTypeName),
-                        LiteralExpression(SyntaxKind.NullLiteralExpression));
-
-                    return ParenthesizedExpression(
-                        ConditionalExpression(
-                            BinaryExpression(
-                                SyntaxKind.NotEqualsExpression,
-                                targetExpression.WithoutTrivia().WithTrailingTrivia(Space),
-                                LiteralExpression(SyntaxKind.NullLiteralExpression).WithLeadingTrivia(Space)
-                            ),
-                            ParenthesizedExpression(rewrittenWhenNotNull.WithoutTrivia())
-                                .WithLeadingTrivia(Space)
-                                .WithTrailingTrivia(Space),
-                            nullBranch.WithLeadingTrivia(Space)
-                        )
-                    );
-                }
-            }
-
-            return base.VisitConditionalAccessExpression(node);
+            var rewritten = (ExpressionSyntax)base.VisitConditionalAccessExpression(node)!;
+            return rewritten.GetAnnotatedNodes(InlinedConditionalAnnotation).FirstOrDefault() as ExpressionSyntax ?? rewritten;
         }
         finally
         {
             _conditionalAccessExpressionsStack.Pop();
         }
+    }
+
+    /// <summary>Visits the part after <c>?.</c>. Without a receiver, its member bindings are preserved.</summary>
+    private ExpressionSyntax VisitWhenNotNull(ConditionalAccessExpressionSyntax node, ExpressionSyntax? receiver)
+    {
+        _conditionalAccessExpressionsStack.Push(receiver);
+        try
+        {
+            var rewritten = (ExpressionSyntax)Visit(node.WhenNotNull)!;
+            return receiver is null ? rewritten : CreateMemberAccessFromDotPrefixedExpression(receiver, rewritten);
+        }
+        finally
+        {
+            _conditionalAccessExpressionsStack.Pop();
+        }
+    }
+
+    private ExpressionSyntax CreateConditional(
+        ConditionalAccessExpressionSyntax node, ExpressionSyntax condition, ExpressionSyntax whenNotNull)
+    {
+        // A null-conditional access always produces null when its receiver is null.
+        // Its converted type can still be non-nullable when it is immediately consumed
+        // by an expression such as `??`, so explicitly retain that nullability here.
+        var typeInfo = model.GetTypeInfo(node);
+        ExpressionSyntax nullBranch = LiteralExpression(SyntaxKind.NullLiteralExpression);
+        if ((typeInfo.ConvertedType ?? typeInfo.Type) is { } convertedType)
+        {
+            nullBranch = CastExpression(
+                ParseTypeName(TypeDisplay.ForSymbol(convertedType, NullableAnnotation.Annotated, options.NullablePolicy)),
+                nullBranch);
+        }
+
+        return ParenthesizedExpression(
+            ConditionalExpression(
+                condition,
+                ParenthesizedExpression(whenNotNull.WithoutTrivia())
+                    .WithLeadingTrivia(Space)
+                    .WithTrailingTrivia(Space),
+                nullBranch.WithLeadingTrivia(Space)));
+    }
+
+    /// <summary>
+    /// EF Core drops the check from <c>A != null ? A.Items.Count : null</c>, because only properties follow the
+    /// receiver, and returns 0 for a missing object. <c>A.Date.HasValue</c> has the same problem. Equivalent code that
+    /// is not a property keeps the check.
+    /// </summary>
+    private ExpressionSyntax PreserveNullCheckOfProperty(ConditionalAccessExpressionSyntax node, ExpressionSyntax access)
+    {
+        if (access.WithoutTrivia() is not MemberAccessExpressionSyntax property)
+        {
+            return access;
+        }
+
+        if (NullConditionalAnalyzer.EndsWithCollectionCount(node.WhenNotNull, model))
+        {
+            return InvocationExpression(
+                ParseExpression("global::System.Linq.Enumerable.Count"),
+                ArgumentList(SingletonSeparatedList(Argument(property.Expression))));
+        }
+
+        return NullConditionalAnalyzer.EndsWithHasValue(node.WhenNotNull, model)
+            ? BinaryExpression(
+                SyntaxKind.NotEqualsExpression,
+                property.Expression.WithTrailingTrivia(Space),
+                LiteralExpression(SyntaxKind.NullLiteralExpression).WithLeadingTrivia(Space))
+            : access;
     }
 
     /// <summary>
@@ -180,12 +248,12 @@ internal partial class InliningResolver
 
     public override SyntaxNode? VisitMemberBindingExpression(MemberBindingExpressionSyntax node)
     {
-        if (options.NullPolicy == NullConditionalRewrite.None || _conditionalAccessExpressionsStack.Count == 0)
+        if (options.NullPolicy == NullConditionalRewrite.None || _conditionalAccessExpressionsStack.Count == 0 ||
+            _conditionalAccessExpressionsStack.Peek() is not { } targetExpression)
         {
             return base.VisitMemberBindingExpression(node);
         }
 
-        var targetExpression = _conditionalAccessExpressionsStack.Peek();
         if (CanQuerySemanticModel(node) && model.GetSymbolInfo(node).Symbol is IPropertySymbol property && RoslynCompatibility.IsExtensionType(property.ContainingType))
             return RewriteExtensionProperty(node, property, targetExpression, receiverAlreadyVisited: true);
         var memberAccess = MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, targetExpression, node.Name);
@@ -194,12 +262,12 @@ internal partial class InliningResolver
 
     public override SyntaxNode? VisitElementBindingExpression(ElementBindingExpressionSyntax node)
     {
-        if (options.NullPolicy == NullConditionalRewrite.None || _conditionalAccessExpressionsStack.Count == 0)
+        if (options.NullPolicy == NullConditionalRewrite.None || _conditionalAccessExpressionsStack.Count == 0 ||
+            _conditionalAccessExpressionsStack.Peek() is not { } targetExpression)
         {
             return base.VisitElementBindingExpression(node);
         }
 
-        var targetExpression = _conditionalAccessExpressionsStack.Peek();
         // The index arguments still belong to the original bound syntax tree.
         // Visit them before rebuilding the element access, so arguments referring
         // to parameters of an inlined helper receive symbol-aware substitutions.

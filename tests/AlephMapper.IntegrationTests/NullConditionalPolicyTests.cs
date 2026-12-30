@@ -25,9 +25,49 @@ public class NullPolicyDepartmentDto
     public string? Name { get; set; }
 }
 
+public class CountsDto
+{
+    public int Id { get; set; }
+    public int? Subordinates { get; set; }
+    public bool? AnySubordinates { get; set; }
+    public int? BirthYear { get; set; }
+}
+
+public class CountsCopyDto : CountsDto;
+
+public class EmployeeCopy
+{
+    public int Id { get; set; }
+    public DateTime? BirthDate { get; set; }
+    public Employee? Manager { get; set; }
+}
+
 [Projectable]
 public static partial class NullPolicyMapper
 {
+    public static bool ManagerHasNoSubordinates(Employee employee) => employee.Manager?.Subordinates.Count == 0;
+
+    public static bool ManagerHasSubordinates(Employee employee) => employee.Manager?.Subordinates.Any() ?? true;
+
+    public static bool ManagerHasNoAddress(Employee employee) => employee.Manager?.Addresses.Any() == false;
+
+    public static bool ManagerNameDoesNotMatch(Employee employee) => employee.Manager?.FirstName.StartsWith("F") == false;
+
+    public static bool ManagerHasNoBirthDate(Employee employee) => employee.Manager?.BirthDate.HasValue == false;
+
+    public static bool ManagerWasBornBefore2000(Employee employee) => employee.Manager?.BirthDate?.Year < 2000;
+
+    public static bool WasNotBornIn1990(Employee employee) => employee.BirthDate?.Year != 1990;
+
+    [Adapt(typeof(EmployeeCopy), typeof(CountsCopyDto), Name = "MapCountsCopy")]
+    public static CountsDto MapCounts(Employee employee) => new()
+    {
+        Id = employee.Id,
+        Subordinates = employee.Manager?.Subordinates.Count,
+        AnySubordinates = employee.Manager?.Subordinates.Any(),
+        BirthYear = employee.BirthDate?.Year
+    };
+
     public static bool ManagerIsInEngineering(Employee employee) => employee.Manager?.Department?.Name == "Engineering";
 
     public static bool HasNoDepartment(Employee employee) => employee.Department?.Id == null;
@@ -105,6 +145,68 @@ public class NullConditionalPolicyTests
 
         await Assert.That(result.DepartmentId).IsNull();
         await Assert.That(result.Department).IsNull();
+    }
+
+    [Test]
+    public async Task Counts_calls_and_dates_match_the_original_methods()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync();
+        var born = new DateTime(1990, 5, 1);
+        database.Context.Employees.AddRange(
+            new Employee { FirstName = "No", LastName = "Manager", Email = "1@example.test", BirthDate = born },
+            new Employee
+            {
+                FirstName = "Has",
+                LastName = "Manager",
+                Email = "2@example.test",
+                Manager = new Employee { FirstName = "First", LastName = "Boss", Email = "3@example.test", BirthDate = born }
+            },
+            new Employee
+            {
+                FirstName = "Other",
+                LastName = "Manager",
+                Email = "4@example.test",
+                Manager = new Employee { FirstName = "Second", LastName = "Boss", Email = "5@example.test" }
+            });
+        await database.Context.SaveChangesAsync();
+        database.Context.ChangeTracker.Clear();
+        var context = database.Context;
+        var employees = await context.Employees
+            .Include(employee => employee.Manager!.Subordinates)
+            .Include(employee => employee.Manager!.Addresses)
+            .OrderBy(employee => employee.Id)
+            .ToListAsync();
+
+        await AssertSameEmployees(context.Employees.Where(NullPolicyMapper.ManagerHasSubordinatesExpression()),
+            employees.Where(NullPolicyMapper.ManagerHasSubordinates));
+        await AssertSameEmployees(context.Employees.Where(NullPolicyMapper.ManagerHasNoAddressExpression()),
+            employees.Where(NullPolicyMapper.ManagerHasNoAddress));
+        await AssertSameEmployees(context.Employees.Where(NullPolicyMapper.ManagerNameDoesNotMatchExpression()),
+            employees.Where(NullPolicyMapper.ManagerNameDoesNotMatch));
+        await AssertSameEmployees(context.Employees.Where(NullPolicyMapper.ManagerHasNoBirthDateExpression()),
+            employees.Where(NullPolicyMapper.ManagerHasNoBirthDate));
+        await AssertSameEmployees(context.Employees.Where(NullPolicyMapper.ManagerWasBornBefore2000Expression()),
+            employees.Where(NullPolicyMapper.ManagerWasBornBefore2000));
+        await AssertSameEmployees(context.Employees.Where(NullPolicyMapper.WasNotBornIn1990Expression()),
+            employees.Where(NullPolicyMapper.WasNotBornIn1990));
+
+        // Every manager has a subordinate, so only employees without a manager could be returned by mistake.
+        await Assert.That(employees.Any(NullPolicyMapper.ManagerHasNoSubordinates)).IsFalse();
+        await Assert.That(await context.Employees.AnyAsync(NullPolicyMapper.ManagerHasNoSubordinatesExpression())).IsFalse();
+
+        var expected = JsonSerializer.Serialize(employees.Select(NullPolicyMapper.MapCounts));
+        var projected = await context.Employees.OrderBy(employee => employee.Id)
+            .Select(NullPolicyMapper.MapCountsExpression()).ToListAsync();
+        await Assert.That(JsonSerializer.Serialize(projected)).IsEqualTo(expected);
+        await Assert.That(JsonSerializer.Serialize(employees.Select(NullPolicyMapper.MapCountsExpression().Compile())))
+            .IsEqualTo(expected);
+
+        var copies = employees.Select(employee =>
+            new EmployeeCopy { Id = employee.Id, BirthDate = employee.BirthDate, Manager = employee.Manager }).ToList();
+        await Assert.That(JsonSerializer.Serialize(copies.Select(copy => NullPolicyMapper.MapCountsCopy(copy))))
+            .IsEqualTo(expected);
+        await Assert.That(JsonSerializer.Serialize(copies.Select(NullPolicyMapper.MapCountsCopyExpression().Compile())))
+            .IsEqualTo(expected);
     }
 
     [Test]

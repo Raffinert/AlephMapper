@@ -1,5 +1,8 @@
 #nullable enable
 
+using AlephMapper.Adaptation;
+using AlephMapper.Generation;
+using AlephMapper.Helpers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -8,10 +11,121 @@ using System.Linq;
 
 namespace AlephMapper.SyntaxRewriters;
 
+/// <summary>The code that replaces a null-conditional operator.</summary>
+internal enum NullConditionalLowering
+{
+    /// <summary>Keeps <c>A?.B</c>.</summary>
+    Preserve,
+
+    /// <summary>Generates <c>A.B</c>.</summary>
+    Remove,
+
+    /// <summary>Generates <c>A != null ? A.B : null</c>.</summary>
+    NullCheck
+}
+
 /// <summary>Answers the questions that decide how a null-conditional operator is generated.</summary>
 internal static class NullConditionalAnalyzer
 {
     public const string RepeatableLinqCallAnnotation = "AlephMapper.RepeatableLinqCall";
+
+    public static NullConditionalLowering ChooseLowering(
+        ConditionalAccessExpressionSyntax node,
+        ITypeSymbol? receiverType,
+        SemanticModel model,
+        MappingCatalog catalog,
+        InliningOptions options,
+        GenerationTarget target)
+    {
+        // An adapted source can declare a struct where the template has a class, and a struct is never null.
+        if (options.NullPolicy == NullConditionalRewrite.Ignore ||
+            (receiverType is { IsValueType: true } && !IsNullableValueType(receiverType)))
+        {
+            return NullConditionalLowering.Remove;
+        }
+
+        if (options.NullPolicy == NullConditionalRewrite.Rewrite)
+        {
+            return NullConditionalLowering.NullCheck;
+        }
+
+        if (target == GenerationTarget.Method)
+        {
+            // The body of an inlined helper is not a member of the receiver and cannot follow ?. directly.
+            return IsInlined(node.WhenNotNull, model, catalog)
+                ? NullConditionalLowering.NullCheck
+                : NullConditionalLowering.Preserve;
+        }
+
+        return options.IsPredicate && IsMemberPath(node.WhenNotNull, model)
+            ? NullConditionalLowering.Remove
+            : NullConditionalLowering.NullCheck;
+    }
+
+    /// <summary>Returns the type of the receiver, taking the adapted source into account.</summary>
+    public static ITypeSymbol? GetReceiverType(
+        ConditionalAccessExpressionSyntax node, SemanticModel model, InliningOptions options) =>
+        options.AdaptedSource is { } adapted &&
+        TryGetSourcePath(node.Expression, adapted.Parameter, model) is { Count: > 0 } path &&
+        AdaptationValidator.TryResolveReadablePath(adapted.Type, path, out var member)
+            ? AdaptationValidator.GetMemberType(member!)
+            : model.GetTypeInfo(node.Expression).Type;
+
+    public static bool IsNullableValueType(ITypeSymbol? type) =>
+        type?.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
+
+    public static bool IsExpressionTree(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { Name: "Expression", IsGenericType: true } &&
+        type.ContainingNamespace.ToDisplayString() == "System.Linq.Expressions";
+
+    /// <summary>Returns whether the value is the number of items that a collection reports in its own property.</summary>
+    public static bool EndsWithCollectionCount(ExpressionSyntax whenNotNull, SemanticModel model) =>
+        whenNotNull is MemberBindingExpressionSyntax or MemberAccessExpressionSyntax &&
+        model.GetSymbolInfo(whenNotNull).Symbol is IPropertySymbol { Name: "Count" } property &&
+        property.ContainingType.AllInterfaces.Concat([property.ContainingType])
+            .Count(type => type.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T) == 1;
+
+    public static bool EndsWithHasValue(ExpressionSyntax whenNotNull, SemanticModel model) =>
+        whenNotNull is MemberBindingExpressionSyntax or MemberAccessExpressionSyntax &&
+        IsHasValue(model.GetSymbolInfo(whenNotNull).Symbol);
+
+    private static bool IsHasValue(ISymbol? symbol) =>
+        symbol is IPropertySymbol { Name: "HasValue" } && IsNullableValueType(symbol.ContainingType);
+
+    /// <summary>
+    /// Returns whether the value is read only through stored members. SQL returns NULL for them when the receiver is
+    /// missing, like <c>?.</c>. Other values, such as <c>Items.Count</c>, <c>Items.Any()</c> or <c>Date.HasValue</c>,
+    /// are not NULL for a missing receiver.
+    /// </summary>
+    private static bool IsMemberPath(ExpressionSyntax expression, SemanticModel model)
+    {
+        return expression switch
+        {
+            MemberBindingExpressionSyntax => IsStoredMember(),
+            MemberAccessExpressionSyntax access => IsStoredMember() && IsMemberPath(access.Expression, model),
+            ConditionalAccessExpressionSyntax conditional =>
+                IsMemberPath(conditional.Expression, model) && IsMemberPath(conditional.WhenNotNull, model),
+            ParenthesizedExpressionSyntax parenthesized => IsMemberPath(parenthesized.Expression, model),
+            PostfixUnaryExpressionSyntax postfix when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression) =>
+                IsMemberPath(postfix.Operand, model),
+            _ => false
+        };
+
+        bool IsStoredMember() =>
+            model.GetSymbolInfo(expression).Symbol is (IPropertySymbol or IFieldSymbol) and { ContainingType: { } type } member &&
+            !RoslynCompatibility.IsExtensionType(type) &&
+            !IsHasValue(member) &&
+            (type.SpecialType == SpecialType.System_String ||
+             !type.AllInterfaces.Any(static @interface => @interface.SpecialType == SpecialType.System_Collections_IEnumerable));
+    }
+
+    /// <summary>Returns whether a call or property in the chain after <c>?.</c> is replaced with its body.</summary>
+    private static bool IsInlined(ExpressionSyntax whenNotNull, SemanticModel model, MappingCatalog catalog) =>
+        whenNotNull.DescendantNodesAndSelf(static node => node is not BaseArgumentListSyntax)
+            .Any(node => node is InvocationExpressionSyntax or MemberBindingExpressionSyntax or MemberAccessExpressionSyntax &&
+                model.GetSymbolInfo(node).Symbol is { } symbol &&
+                (RoslynCompatibility.IsExtensionType(symbol.ContainingType) ||
+                 (symbol is IMethodSymbol method && catalog.TryGetValue(method, out _))));
 
     /// <summary>
     /// Returns whether the value is used where the compiler converts <c>int</c> to <c>int?</c> itself, or where both
@@ -74,50 +188,19 @@ internal static class NullConditionalAnalyzer
             path is null ? null : [.. path, name.Identifier.ValueText];
     }
 
-    public static bool CanSafelyRepeat(ExpressionSyntax expression)
-    {
-        return expression switch
+    /// <summary>
+    /// Returns whether evaluating the rewritten receiver twice gives the same result. Only the nodes that can run
+    /// arbitrary code are rejected. This looks at the rewritten code, because a helper is safe once it is inlined.
+    /// </summary>
+    public static bool CanSafelyRepeat(ExpressionSyntax receiver) =>
+        receiver.DescendantNodesAndSelf().All(static node => node switch
         {
-            IdentifierNameSyntax => true,
-            LiteralExpressionSyntax => true,
-            ThisExpressionSyntax => true,
-            BaseExpressionSyntax => true,
-            MemberAccessExpressionSyntax memberAccess => CanSafelyRepeat(memberAccess.Expression),
-            MemberBindingExpressionSyntax => true,
-            InvocationExpressionSyntax invocation => invocation.DescendantNodesAndSelf().All(CanRepeatInQuery),
-            ParenthesizedExpressionSyntax parenthesized => CanSafelyRepeat(parenthesized.Expression),
-            CastExpressionSyntax cast => CanSafelyRepeat(cast.Expression),
-            PostfixUnaryExpressionSyntax postfix
-                when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression) =>
-                    CanSafelyRepeat(postfix.Operand),
-            ConditionalAccessExpressionSyntax conditional =>
-                CanSafelyRepeat(conditional.Expression) &&
-                CanSafelyRepeat(conditional.WhenNotNull),
-            // Nested null-conditional rewriting synthesizes stable ternaries and
-            // null checks. Recognize them rather than rejecting the same stable
-            // receiver merely because the syntax has already been lowered.
-            ConditionalExpressionSyntax conditional =>
-                CanSafelyRepeat(conditional.Condition) &&
-                CanSafelyRepeat(conditional.WhenTrue) &&
-                CanSafelyRepeat(conditional.WhenFalse),
-            BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.EqualsExpression) ||
-                binary.IsKind(SyntaxKind.NotEqualsExpression) ||
-                binary.IsKind(SyntaxKind.CoalesceExpression) ||
-                binary.IsKind(SyntaxKind.LogicalAndExpression) ||
-                binary.IsKind(SyntaxKind.LogicalOrExpression) =>
-                    CanSafelyRepeat(binary.Left) && CanSafelyRepeat(binary.Right),
-            _ => false
-        };
-    }
-
-    // Inside a LINQ query, reject only the nodes that can run arbitrary code.
-    private static bool CanRepeatInQuery(SyntaxNode node) => node switch
-    {
-        InvocationExpressionSyntax => node.HasAnnotations(RepeatableLinqCallAnnotation),
-        BaseObjectCreationExpressionSyntax or ElementAccessExpressionSyntax or AssignmentExpressionSyntax => false,
-        _ => !node.IsKind(SyntaxKind.PreIncrementExpression) && !node.IsKind(SyntaxKind.PreDecrementExpression) &&
-             !node.IsKind(SyntaxKind.PostIncrementExpression) && !node.IsKind(SyntaxKind.PostDecrementExpression)
-    };
+            InvocationExpressionSyntax => node.HasAnnotations(RepeatableLinqCallAnnotation),
+            BaseObjectCreationExpressionSyntax or ElementAccessExpressionSyntax or AssignmentExpressionSyntax or
+                WithExpressionSyntax or AwaitExpressionSyntax or ThrowExpressionSyntax => false,
+            _ => !node.IsKind(SyntaxKind.PreIncrementExpression) && !node.IsKind(SyntaxKind.PreDecrementExpression) &&
+                 !node.IsKind(SyntaxKind.PostIncrementExpression) && !node.IsKind(SyntaxKind.PostDecrementExpression)
+        });
 
     /// <summary>
     /// Returns whether the call is a LINQ operator that gives the same result when it is repeated. The rewritten tree
@@ -139,8 +222,7 @@ internal static class NullConditionalAnalyzer
         for (var i = 0; i < arguments.Count; i++)
         {
             var isFunction = model.GetTypeInfo(arguments[i].Expression).ConvertedType is { } argumentType &&
-                (argumentType.TypeKind == TypeKind.Delegate ||
-                 argumentType is INamedTypeSymbol { Name: "Expression", IsGenericType: true });
+                (argumentType.TypeKind == TypeKind.Delegate || IsExpressionTree(argumentType));
             if (!isFunction)
             {
                 continue;

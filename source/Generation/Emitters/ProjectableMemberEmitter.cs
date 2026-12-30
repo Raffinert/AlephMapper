@@ -15,8 +15,9 @@ internal static class ProjectableMemberEmitter
             return;
         }
 
-        var inliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod,
-            new InliningOptions(GenerationTarget.Expression, mapping.NullStrategy, details.NullablePolicy));
+        var options = new InliningOptions(
+            GenerationTarget.Expression, mapping.NullStrategy, mapping.ReturnType, details.NullablePolicy);
+        var inliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, options);
         var inlinedBody = inliner.Visit(mapping.BodyExpression)!
             .WithoutLeadingTrivia()
             .WithoutTrailingTrivia();
@@ -45,7 +46,9 @@ internal static class ProjectableMemberEmitter
         {
             NullConditionalRewrite.None => "Null-conditional operators are preserved as-is in the expression tree.",
             NullConditionalRewrite.Ignore => "Null-conditional operators are ignored and treated as regular member access.",
-            NullConditionalRewrite.Rewrite => "Null-conditional operators are rewritten as explicit null checks for better compatibility.",
+            NullConditionalRewrite.Auto when options.IsPredicate =>
+                "Null-conditional operators are removed from member paths and rewritten as explicit null checks elsewhere.",
+            NullConditionalRewrite.Auto or NullConditionalRewrite.Rewrite => "Null-conditional operators are rewritten as explicit null checks for better compatibility.",
             _ => "Default null handling strategy is applied."
         };
         var funcTypeArguments = string.Join(", ", new[] { details.SourceTypeName, details.DestinationTypeName });

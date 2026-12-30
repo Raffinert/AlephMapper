@@ -60,7 +60,7 @@ internal sealed class AdaptAttribute : Attribute
 | `None` | Leaves null-conditionals unchanged. |
 | `Ignore` | Treats a null-conditional access as ordinary member access. |
 | `Rewrite` | Rewrites it to an explicit null check. |
-| `Auto` (default) | For the expression, `Ignore` when the destination is `bool`, otherwise `Rewrite`. For the mapping method, `Ignore`. |
+| `Auto` (default) | For the expression, `Rewrite`, except `Ignore` for member paths when the destination is `bool`. The mapping method keeps `?.`. |
 
 Any value other than `Auto` applies to both the expression and the mapping method. If an expression that uses the default cannot be rewritten (`AM0016`), only the expression is omitted. Update methods are not affected by this property.
 

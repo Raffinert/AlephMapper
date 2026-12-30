@@ -20,7 +20,7 @@ internal static class UpdatableMemberEmitter
         }
 
         var inliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod,
-            new InliningOptions(GenerationTarget.Update, NullConditionalRewrite.None, details.NullablePolicy));
+            new InliningOptions(GenerationTarget.Update, NullConditionalRewrite.None, mapping.ReturnType, details.NullablePolicy));
         var inlinedBody = inliner.Visit(mapping.BodyExpression)!.WithoutTrivia();
         context.AddUsings(inliner.UsingDirectives.Concat(mapping.UsingDirectives));
         if (inliner.CircularReferences.Any())

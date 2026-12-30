@@ -17,4 +17,10 @@ internal sealed class InliningContext
     public List<UnsupportedSwitchPatternInfo> UnsupportedSwitchPatterns { get; } = [];
     public List<(ISymbol Member, string Reason)> UnsupportedExtensions { get; } = [];
     public INamedTypeSymbol? OutputType { get; set; }
+
+    /// <summary>The number of lambdas around the current node that are converted to expression trees.</summary>
+    public int ExpressionLambdaDepth { get; set; }
+
+    /// <summary>The number of pattern variables created for receivers that cannot be repeated.</summary>
+    public int ReceiverVariableCount { get; set; }
 }

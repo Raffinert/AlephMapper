@@ -218,14 +218,9 @@ internal static class AdaptationMemberEmitter
         MappingMethodDetails details, AdaptationAnalysis adaptation, GenerationTarget target, MapperGenerationContext context)
     {
         var mapping = details.Mapping;
-        var nullPolicy = target switch
-        {
-            GenerationTarget.Expression => adaptation.ExpressionNullStrategy,
-            GenerationTarget.Method => adaptation.MapNullStrategy,
-            _ => NullConditionalRewrite.None
-        };
+        var nullPolicy = target == GenerationTarget.Update ? NullConditionalRewrite.None : adaptation.NullStrategy;
         return new InliningResolver(mapping.SemanticModel, context.MappingsByMethod,
-            new InliningOptions(target, nullPolicy, details.NullablePolicy)
+            new InliningOptions(target, nullPolicy, adaptation.DestinationType, details.NullablePolicy)
             {
                 AdaptedSource = (mapping.Parameters[0], adaptation.SourceType)
             });

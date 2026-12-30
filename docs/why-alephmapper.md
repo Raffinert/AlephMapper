@@ -185,7 +185,7 @@ ORDER BY "o"."Id"
 ## Limits
 
 - The database provider still decides which generated expression nodes it can translate. Check the SQL for queries that matter.
-- In projections, `?.` becomes a null check that repeats the receiver, so a receiver that calls your own method, such as `GetAddress()?.City`, is not supported by default. LINQ queries such as `order.Lines.FirstOrDefault()?.Name` are. Mappings that return `bool` drop `?.` instead. See [null-conditional expressions](advanced-usage.md#null-conditional-expressions).
+- In projections, `?.` becomes a null check that repeats the receiver, so a receiver that calls your own method, such as `GetAddress()?.City`, is not supported by default. LINQ queries such as `order.Lines.FirstOrDefault()?.Name` are. For member paths, mappings that return `bool` drop `?.` instead. See [null-conditional expressions](advanced-usage.md#null-conditional-expressions).
 - Not every `switch` pattern is supported; see the [switch-pattern matrix](switch-parity-matrix.md).
 - AlephMapper does not warn about a DTO property you forgot to assign.
 

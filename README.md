@@ -232,13 +232,13 @@ public static partial class PersonMapper
         City = person.Address?.City
     };
 
-    // For Where: returns bool, so ?. is removed and the SQL stays simple.
+    // For Where: returns bool, so ?. is removed from member paths and the SQL stays simple.
     // person.Address.City == "Kyiv"
     public static bool IsInKyiv(Person person) => person.Address?.City == "Kyiv";
 }
 ```
 
-A database treats a missing value as no match, but a compiled predicate expression throws `NullReferenceException` for a missing `Address`. In memory, call the original method instead.
+For a member path, a database returns NULL when an object is missing, so the predicate matches the same rows. Other values, such as `person.Address?.Residents.Any()`, keep the null check. In memory, a compiled predicate expression throws `NullReferenceException` for a missing `Address`, so call the original method there.
 
 The null check repeats the receiver. LINQ queries such as `order.Lines.FirstOrDefault()?.Name` are supported, but in a projection a receiver that calls your own method, such as `GetAddress()?.City`, reports `AM0016` and no expression is generated. Set `NullConditionalRewrite.Rewrite` or `Ignore` to choose the behavior yourself. Before 0.10.0, `Ignore` was the default for everything. See [advanced usage](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md#null-conditional-expressions) for the policies and their limits.
 
