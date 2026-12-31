@@ -51,6 +51,7 @@ internal sealed partial class InliningResolver
                 originalReceiver = (node.Parent as ConditionalAccessExpressionSyntax)?.Expression;
             }
             else return false;
+            if (RepeatsDeclaration(receiver, receiverParameter, mapping)) return false;
             substitutions[receiverParameter] = AnnotateAdaptedPath(alreadyVisited ? originalReceiver : receiver,
                 BindReceiver(receiver, alreadyVisited, receiverType!, originalReceiver), receiverType!);
         }
@@ -63,11 +64,17 @@ internal sealed partial class InliningResolver
             var ordinal = bound.Ordinal + (bound.ContainingSymbol is IMethodSymbol { ReducedFrom: not null } ? 1 : 0);
             if (ordinal >= mapping.MethodSymbol.Parameters.Length) return false;
             var parameter = mapping.MethodSymbol.Parameters[ordinal];
-            if (substitutions.ContainsKey(parameter)) return false;
+            if (substitutions.ContainsKey(parameter) || RepeatsDeclaration(argument.Expression, parameter, mapping)) return false;
             substitutions.Add(parameter, AnnotateAdaptedPath(argument.Expression,
-                PreserveArgumentConversion(argument.Expression, (ExpressionSyntax)Visit(argument.Expression)!), bound.Type));
+                PreserveArgumentConversion(argument.Expression, VisitOnce(argument.Expression)), bound.Type));
         }
-        // Optional/expanded params are not silently invented during source expansion.
+        // The default value of a generic helper can depend on its type arguments.
+        if (!mapping.MethodSymbol.IsGenericMethod)
+            foreach (var parameter in mapping.Parameters)
+                if (!substitutions.ContainsKey(parameter) &&
+                    PositionalArguments.TryCreateDefaultValue(parameter, options.NullablePolicy, out var value))
+                    substitutions.Add(parameter, value);
+        // Values that the compiler creates from the call, such as caller info and 'params' arrays, are not invented here.
         return substitutions.Count == mapping.Parameters.Count;
     }
 
@@ -106,7 +113,7 @@ internal sealed partial class InliningResolver
         ExpressionSyntax? originalReceiver = null)
     {
         if (!alreadyVisited)
-            return PreserveArgumentConversion(receiver, (ExpressionSyntax)Visit(receiver)!, type);
+            return PreserveArgumentConversion(receiver, VisitOnce(receiver), type);
         // Use the original receiver to decide whether the rewritten receiver needs a conversion.
         // Identity casts obscure root accesses used by adaptation.
         if (originalReceiver is not null && CanQuerySemanticModel(originalReceiver))

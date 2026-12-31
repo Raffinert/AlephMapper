@@ -24,14 +24,15 @@ internal static class ProjectableMemberEmitter
         var options = new InliningOptions(
             GenerationTarget.Expression, mapping.NullStrategy, mapping.ReturnType, details.NullablePolicy);
         var inliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod, options);
-        var inlinedBody = inliner.Visit(mapping.BodyExpression)!
+        var inlinedBody = inliner.VisitBody(mapping)
             .WithoutLeadingTrivia()
             .WithoutTrailingTrivia();
         context.AddInlinedCode(mapping, inliner);
 
         var problem = CompanionDiagnostics.FindHelperProblem(inliner, mapping, DiagnosticDescriptors.ProjectableCircularReferences) ??
                       CompanionDiagnostics.FindLoweringProblem(inliner, mapping) ??
-                      CompanionDiagnostics.FindPreservedNullConditional(inliner, mapping);
+                      CompanionDiagnostics.FindPreservedNullConditional(inliner, mapping) ??
+                      CompanionDiagnostics.FindUnsupportedSyntax(inliner, mapping);
         if (problem is not null)
         {
             context.ReportDiagnostic(problem);
@@ -49,6 +50,7 @@ internal static class ProjectableMemberEmitter
                               "; set Name in [Projectable], for example \"{Name}{Source}Expression\", to give it another name"));
             return;
         }
+        CompanionDiagnostics.ReportOpaqueCalls(inliner, mapping, context);
         var nullStrategyDescription = mapping.NullStrategy switch
         {
             NullConditionalRewrite.None => "Null-conditional operators are preserved as-is in the expression tree.",

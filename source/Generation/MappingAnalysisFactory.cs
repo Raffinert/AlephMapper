@@ -2,6 +2,7 @@
 
 using AlephMapper.Helpers;
 using AlephMapper.Models;
+using AlephMapper.SyntaxRewriters;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -21,13 +22,14 @@ internal static class MappingAnalysisFactory
         if (MapperDeclarationValidator.AsMapperDeclaration(methodDeclaration.Parent) is null ||
             semanticModel.GetDeclaredSymbol(methodDeclaration, cancellationToken) is not
                 { IsStatic: true, Parameters.Length: > 0, ContainingType: { } classSymbol } methodSymbol ||
-            !IsMapper(classSymbol))
+            IsServerFunction(methodSymbol))
         {
             return null;
         }
 
-        var bodyExpression = ExtractBodyExpression(methodDeclaration);
-        if (bodyExpression == null)
+        var body = ExtractBody(methodDeclaration);
+        // A helper that only throws is a marker that a LINQ provider replaces, so it must stay a call.
+        if (body is null || (body is ThrowExpressionSyntax && !IsMarked(methodSymbol)))
         {
             return null;
         }
@@ -38,25 +40,31 @@ internal static class MappingAnalysisFactory
             methodSymbol.Name,
             methodSymbol.Parameters,
             methodSymbol.ReturnType,
-            bodyExpression,
+            body,
             semanticModel,
             HasAttribute(classSymbol, methodSymbol, typeof(ProjectableAttribute).FullName),
             HasAttribute(classSymbol, methodSymbol, typeof(UpdatableAttribute).FullName),
             GetNullStrategy(methodSymbol) ?? GetNullStrategy(classSymbol) ?? NullConditionalRewrite.Auto,
             GetProjectionName(methodSymbol, classSymbol, methodSymbol.Parameters[0].Type, methodSymbol.ReturnType),
             GetCollectionPropertiesPolicy(methodSymbol) ?? GetCollectionPropertiesPolicy(classSymbol) ?? CollectionPropertiesPolicy.Skip,
+            GetIgnoredMembers(methodSymbol) ?? GetIgnoredMembers(classSymbol) ?? [],
             ExtractUsingDirectives(methodDeclaration),
             GetAdaptations(methodSymbol));
     }
 
     /// <summary>
-    /// Every static class can provide mappings and helpers. Other types are ordinary code whose static methods,
-    /// such as factories that call private constructors, stay as calls unless the type opts in with an attribute.
+    /// Whether the type is written for mappings. The static methods of other types are inlined as well, but they are
+    /// ordinary code: when a body cannot be used in the generated code, the call is kept.
     /// </summary>
-    private static bool IsMapper(INamedTypeSymbol type) =>
-        type.IsStatic ||
-        ((HasMappingAttribute(type) || type.GetMembers().Any(static member => member is IMethodSymbol && HasMappingAttribute(member))) &&
-         MapperDeclarationValidator.IsEligible(type));
+    internal static bool IsMapper(INamedTypeSymbol type) =>
+        type.IsStatic || RoslynCompatibility.IsExtensionType(type) || HasMappingAttribute(type) ||
+        type.GetMembers().Any(static member => member is IMethodSymbol && HasMappingAttribute(member));
+
+    internal static bool IsMarked(IMethodSymbol method) => HasMappingAttribute(method) || HasMappingAttribute(method.ContainingType);
+
+    /// <summary>Whether EF Core or EF6 replaces a call of the method with a database function.</summary>
+    private static bool IsServerFunction(IMethodSymbol method) => !IsMarked(method) &&
+        method.GetAttributes().Any(static attribute => attribute.AttributeClass?.Name == "DbFunctionAttribute");
 
     internal static bool HasMappingAttribute(ISymbol symbol) =>
         SymbolHelpers.HasAttribute(symbol, typeof(ProjectableAttribute).FullName) ||
@@ -68,10 +76,10 @@ internal static class MappingAnalysisFactory
     {
         if (method.Parameters.Length == 0) return MapperDeclarationValidator.RequiredSourceParameter;
         var declarations = (method.PartialImplementationPart ?? method).DeclaringSyntaxReferences;
-        return declarations.Any(reference => reference.GetSyntax(cancellationToken) is MethodDeclarationSyntax declaration &&
-                                             ExtractBodyExpression(declaration) is not null)
+        return declarations.Any(reference => reference.ReadSyntax(cancellationToken) is MethodDeclarationSyntax declaration &&
+                                             ExtractBody(declaration) is not null)
             ? null
-            : MapperDeclarationValidator.RequiredSingleExpression;
+            : MapperDeclarationValidator.RequiredBody;
     }
 
     internal static string? ExtensionUnsupportedReason(ISymbol member, bool requirePartial = true)
@@ -85,16 +93,14 @@ internal static class MappingAnalysisFactory
             return "ref/in/out or ref-like receivers cannot be projected";
         if (member is IMethodSymbol { IsAsync: true }) return "async methods are unsupported";
         if (requirePartial && !MapperDeclarationValidator.IsEligible(type.ContainingType))
-            return MapperDeclarationValidator.RequiredDeclaration;
+            return MapperDeclarationValidator.IneligibleReason(type.ContainingType);
         if (member is IMethodSymbol method && (method.ReturnsVoid || method.ReturnsByRef || method.ReturnsByRefReadonly ||
-            method.Parameters.Any(p => p.RefKind != RefKind.None || p.IsOptional || p.IsParams)))
-            return "void/ref returns, ref parameters, optional parameters and params are unsupported";
+            method.Parameters.Any(p => p.RefKind != RefKind.None)))
+            return "void/ref returns and ref parameters are unsupported";
         if (member is IPropertySymbol property && (property.ReturnsByRef || property.ReturnsByRefReadonly || property.SetMethod is not null))
             return "only value-returning getter-only properties are supported";
-        var syntax = member.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
-        if (syntax is not MethodDeclarationSyntax { ExpressionBody: not null } and
-            not PropertyDeclarationSyntax { ExpressionBody: not null })
-            return "an expression body is required";
+        var syntax = member.DeclaringSyntaxReferences.FirstOrDefault()?.ReadSyntax();
+        if (syntax is null || ExtractBody(syntax) is null) return MapperDeclarationValidator.RequiredBody;
         if (syntax.DescendantNodes().OfType<QueryExpressionSyntax>().Any())
             return "query syntax is unsupported in extension bodies; use LINQ method syntax";
         if (syntax.DescendantNodes().OfType<AnonymousFunctionExpressionSyntax>().Any(lambda => lambda.Body is BlockSyntax || lambda.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword)))
@@ -110,7 +116,7 @@ internal static class MappingAnalysisFactory
         var receiver = RoslynCompatibility.GetExtensionReceiver(member.ContainingType)!;
         var outer = member.ContainingType.ContainingType;
         var method = member as IMethodSymbol ?? ((IPropertySymbol)member).GetMethod!;
-        var body = syntax is MethodDeclarationSyntax m ? m.ExpressionBody!.Expression : ((PropertyDeclarationSyntax)syntax).ExpressionBody!.Expression;
+        var body = ExtractBody(syntax)!;
         return new MappingAnalysis(outer, method, member.Name,
             new[] { receiver }.Concat(method.Parameters).ToArray(), method.ReturnType, body, model,
             SymbolHelpers.HasAttribute(member, typeof(ProjectableAttribute).FullName) || SymbolHelpers.HasAttribute(outer, typeof(ProjectableAttribute).FullName),
@@ -118,8 +124,16 @@ internal static class MappingAnalysisFactory
             GetNullStrategy(member) ?? GetNullStrategy(outer) ?? NullConditionalRewrite.Auto,
             GetProjectionName(member, outer, receiver.Type, method.ReturnType),
             member is IMethodSymbol ? GetCollectionPropertiesPolicy(member) ?? CollectionPropertiesPolicy.Skip : CollectionPropertiesPolicy.Skip,
+            GetIgnoredMembers(member) ?? [],
             ExtractUsingDirectives(syntax), member is IMethodSymbol ? GetAdaptations(method) : [], member, receiver);
     }
+
+    /// <summary>Analyzes a calculated property of an object that a mapping reads.</summary>
+    internal static MappingAnalysis? CreateProperty(SemanticModel model, PropertyDeclarationSyntax syntax, IPropertySymbol property) =>
+        ExtractBody(syntax) is { } body && ComputedProperty.CanInline(property, body, model)
+            ? new MappingAnalysis(property.ContainingType, property.GetMethod!, property.Name, [], property.Type, body, model,
+                false, false, NullConditionalRewrite.Auto, "", CollectionPropertiesPolicy.Skip, [], ExtractUsingDirectives(syntax), [], property)
+            : null;
 
     private static bool HasAttribute(INamedTypeSymbol classSymbol, IMethodSymbol methodSymbol, string attributeName)
     {
@@ -204,21 +218,36 @@ internal static class MappingAnalysisFactory
         return value is int intValue ? (CollectionPropertiesPolicy)intValue : null;
     }
 
-    /// <summary>
-    /// Returns the expression of an <c>=> expression</c> or <c>{ return expression; }</c> body. An async body is
-    /// ignored, because <c>await</c> is allowed neither in an expression tree nor in the generated methods.
-    /// </summary>
-    internal static ExpressionSyntax? ExtractBodyExpression(MethodDeclarationSyntax methodDeclaration)
+    internal static IReadOnlyCollection<string>? GetIgnoredMembers(ISymbol symbol)
     {
-        if (methodDeclaration.Modifiers.Any(SyntaxKind.AsyncKeyword))
-            return null;
+        var ignored = symbol.GetAttributes()
+            .FirstOrDefault(static attribute => attribute.AttributeClass?.ToDisplayString() == typeof(UpdatableAttribute).FullName)?
+            .NamedArguments.FirstOrDefault(static argument => argument.Key == nameof(UpdatableAttribute.Ignore)).Value;
+        return ignored is { Kind: TypedConstantKind.Array, IsNull: false }
+            ? ignored.Value.Values.Select(static name => name.Value as string).OfType<string>().ToArray()
+            : null;
+    }
 
-        if (methodDeclaration.ExpressionBody is { } expressionBody)
-            return expressionBody.Expression;
+    /// <summary>
+    /// Returns the expression of an <c>=> expression</c> or <c>{ return expression; }</c> body, or a block that has the
+    /// same meaning as one expression. An async body is ignored, because <c>await</c> is allowed neither in an expression tree nor in the generated methods.
+    /// </summary>
+    internal static SyntaxNode? ExtractBody(SyntaxNode member)
+    {
+        return member switch
+        {
+            MethodDeclarationSyntax method => method.Modifiers.Any(SyntaxKind.AsyncKeyword) ? null : Extract(method.ExpressionBody, method.Body),
+            PropertyDeclarationSyntax { ExpressionBody: { } expression } => Extract(expression, null),
+            PropertyDeclarationSyntax { AccessorList: { } accessors } => accessors.Accessors
+                .Where(static accessor => accessor.IsKind(SyntaxKind.GetAccessorDeclaration))
+                .Select(static accessor => Extract(accessor.ExpressionBody, accessor.Body)).FirstOrDefault(),
+            _ => null
+        };
 
-        return methodDeclaration.Body is { Statements.Count: 1 } block &&
-               block.Statements[0] is ReturnStatementSyntax { Expression: { } expression and not RefExpressionSyntax }
-            ? expression
+        static SyntaxNode? Extract(ArrowExpressionClauseSyntax? expressionBody, BlockSyntax? block) =>
+            expressionBody is { Expression: not RefExpressionSyntax } ? expressionBody.Expression
+            : block is { Statements.Count: 1 } && block.Statements[0] is ReturnStatementSyntax { Expression: { } value and not RefExpressionSyntax } ? value
+            : block is not null && SimpleBlock.IsSupported(block) ? block
             : null;
     }
 

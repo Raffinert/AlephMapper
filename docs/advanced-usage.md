@@ -10,9 +10,34 @@ For a short introduction, start with the [README](../README.md). AlephMapper cre
 | `[Updatable]` | An overload with a final destination parameter named `dest` |
 | `[Adapt]` | Only the explicitly requested adapted map/expression/update members |
 
-Classic mapping methods must be `static`, consist of a single expression (`=> expression` or `{ return expression; }`), and be contained in a `partial` class, record, or struct. The type itself does not have to be static; see [mappings declared on a DTO](#mappings-declared-on-a-dto). `[Projectable]` and `[Updatable]` can be applied to a classic method or its containing class. `[Adapt]` is method-level.
+Classic mapping methods must be `static`, have a body that can be written as [one expression](#mapping-bodies), and be contained in a `partial` class, record, or struct. The type itself does not have to be static; see [mappings declared on a DTO](#mappings-declared-on-a-dto). `[Projectable]` and `[Updatable]` can be applied to a classic method or its containing class. `[Adapt]` is method-level.
 
 Generated expressions do not imply that every expression node is translatable by EF Core or its provider. Pass the generated factory's output to `Select`/`Where`, rather than assuming an ordinary call such as `Select(x => Mapper.Map(x))` will be translated.
+
+## Mapping bodies
+
+A mapping or helper can be `=> expression`, `{ return expression; }`, or a block that contains only:
+
+- variables with a value that is not changed later;
+- `if` statements that end with `return` or `throw`, with or without `else`;
+- a final `return`.
+
+```csharp
+[Projectable]
+public static PersonDto? ToDto(Person? person)
+{
+    if (person == null) return null;
+
+    var address = person.Address;
+    return new PersonDto { Name = person.Name, City = address == null ? "" : address.City };
+}
+```
+
+The expression is `person == null ? null : new PersonDto { ... }`, and `address` is replaced with `person.Address`. A variable that is used more than once must therefore have a value that can be read again: member paths, LINQ queries, and `string` and `Math` methods. `var id = Guid.NewGuid();` can be used once.
+
+Loops, `switch` statements, `try`, and changes of variables or properties (`dto.Name = ...;`) are not supported. On a marked method they report [`AM0025`](diagnostics.md#am0025). A helper with such a body stays a call.
+
+`throw` works too, both in `if (person == null) throw ...;` and in `_ => throw ...` or `?? throw ...`. An expression tree cannot contain it, so the expression calls `AlephMapper.ExpressionThrow.Throw`, a small method that is generated into your project. EF Core runs it in memory, only for rows that reach it. It works in `Select`, but EF Core cannot translate it in `Where` or `OrderBy`.
 
 ## Expression names
 
@@ -94,7 +119,7 @@ The expression is still a single-source-parameter `Expression<Func<Employee, Emp
 
 ## Nested and extension-method inlining
 
-Supported expression-bodied mapping and helper methods can call other supported methods. AlephMapper inlines their bodies at compile time, including extension methods and supported method groups such as `items.Select(MapLine)`.
+Mapping and helper methods with [supported bodies](#mapping-bodies) can call other supported methods. AlephMapper inlines their bodies at compile time, including extension methods and supported method groups such as `items.Select(MapLine)`.
 
 Generic helpers are inlined with the types of the call: `Box<T>.Default` in the helper becomes `Box<int>.Default`. The call stays as it is when the body cannot be used with these types: it calls a static member of a type parameter (`T.Parse(text)`), it names a type parameter that is an anonymous type, or it compares references with `==` and the actual type has its own `==` operator, such as `string`.
 
@@ -118,7 +143,33 @@ public static partial class ProductMapper
 
 The generated projection substitutes the extension body instead of leaving an opaque `FormatPrice` call.
 
-C# 14 extension blocks support instance methods and expression-bodied getter-only instance properties with the documented restrictions. Supported instance methods may generate projection, update, and adaptation companions, while properties are projection-only. See the [extension compatibility matrix](extension-members-compatibility-matrix.md).
+An omitted optional argument is replaced with its default value. A call in the `params` form, such as `Join(a, b)`, stays a call.
+
+Inlining stops when the code that replaces one call, property or variable is longer than 50,000 characters, or contains more than 500 inlined calls. This happens when every helper uses the previous one twice, because the code then doubles at each step. The call or property stays as it is, and a variable reports `AM0025`.
+
+C# 14 extension blocks support instance methods and getter-only instance properties with the documented restrictions. Supported instance methods may generate projection, update, and adaptation companions, while properties are projection-only. See the [extension compatibility matrix](extension-members-compatibility-matrix.md).
+
+## Calculated properties
+
+A property that is calculated from other properties is replaced with its body:
+
+```csharp
+public class Invoice
+{
+    public Money Subtotal { get; set; }
+    public List<Line> Lines { get; set; } = [];
+    public string Currency => Subtotal.Currency;
+    public decimal Total { get { return Lines.Sum(line => line.Total); } }
+}
+```
+
+`invoice.Currency` becomes `invoice.Subtotal.Currency` in the expression. EF Core does not know such a property. It would load the whole invoice to calculate it, and could not use it in `Where`.
+
+- The property needs no attribute, but it must belong to the same project.
+- A property that has a setter or reads a field is not changed, because EF Core can map it to a column or a relationship.
+- A property stays as it is, and [`AM0029`](diagnostics.md#am0029) is reported, when it is `virtual`, calls an instance method of its class, uses a private member, or has a body that AlephMapper does not support.
+- Expressions generated by `[Adapt]` keep the property, because the adapted type can store it.
+- Update methods and mapping methods read the property as usual.
 
 ## Mappings declared on a DTO
 
@@ -144,9 +195,17 @@ public partial record UserGroupDto : BaseAuditableEntityDto
 This generates `UserGroupDto.GetProjectionExpression()`. A handwritten factory such as `entity => GetProjection(entity)` can return it instead: that lambda contains only an opaque method call, which a database provider cannot translate.
 
 - Other mappings inline it, including `UserGroupDto.GetProjection(user.Group)` and `user.Groups.Select(UserGroupDto.GetProjection)`.
-- Static methods of non-static types are inlined only when the type or one of its methods has an AlephMapper attribute. Ordinary factories, such as `Money.From(amount)`, stay as calls.
+- It is enough to mark the mapping that starts the projection. Static methods with a [supported body](#mapping-bodies) are inlined from any class, record or struct of the project; the type needs neither an attribute nor `partial`.
 - An attribute on the type applies to all its supported static methods. Annotate individual methods when the type also has other static members.
-- An inlined body must be usable from the mapper that inlines it, so avoid private constructors, setters and fields in mappings that other types call (`AM0026`). A private constant is replaced with its value.
+- A helper stays a call when its body cannot be used in the mapper, for example `Money.From(amount)` with a private constructor, or a method that reads a private field. A private constant is replaced with its value.
+- A helper of another project stays a call, even in the same solution, because the compiler gives the generator only its compiled assembly. Move the helper to the project of the mapper, for example as a linked file, or write that part in the mapping.
+- To keep a helper as a call on purpose, put it in an ordinary class and give it a body that is not supported, or add `[DbFunction]` when the database implements it.
+- A helper with several statements stays a call when one of them cannot be used in an expression.
+- A helper of a type that has no AlephMapper attribute and is not a static class also stays a call when its body contains code that an expression does not support. In static classes and marked types such code is reported (`AM0016`, `AM0019`, `AM0027`).
+- Methods with `[DbFunction]`, and helpers whose body only throws, stay calls, so EF Core can replace them with a database function. If you register a function with `HasDbFunction` and it has a real body, add `[DbFunction]` to it.
+- A call that stays in an expression and receives a whole object, such as `Settings.From(token)`, makes EF Core read all columns of that object. `AM0028` reports it.
+
+An update method treats an inlined object like one written in the mapping: `dest.Settings` is created when it is missing, and its members are assigned. If the helper stays a call, or the object has `init` members, `dest.Settings` is replaced.
 
 ## Null-conditional expressions
 
@@ -195,7 +254,7 @@ Address = person.Address?.ToDto()
 Unlike an ordinary static method call, this skips invocation for a null receiver. The null check repeats the receiver, so `Rewrite` accepts only receivers that are safe to evaluate twice:
 
 - member paths, such as `person.Address`;
-- LINQ queries from `Enumerable` or `Queryable`, such as `order.Lines.OrderBy(line => line.Id).FirstOrDefault()?.Name`;
+- LINQ queries from `Enumerable` or `Queryable`, such as `order.Lines.OrderBy(line => line.Id).FirstOrDefault()?.Name`. A `?.` after an operator that never returns null, such as `Select(...)?.ToList()`, is removed;
 - calls to `string` and `Math` methods, such as `person.Name.Trim()`.
 
 Your own methods, indexers and object creation are rejected with `AM0016`, for example `GetAddress()?.ToDto()`. The same applies to other method calls, indexers and object creation in the lambdas of a LINQ query, unless AlephMapper inlines the method, and to a delegate or method group passed instead of a lambda.
@@ -239,6 +298,24 @@ How the initializer is applied to an existing destination:
 - A root `source == null ? throw ... : new() { ... }` keeps throwing for a `null` source instead of returning the destination.
 - The root creation itself must be updatable in place; otherwise the overload is omitted with [AM0023](diagnostics.md#am0023).
 
+### Members that an update must not change
+
+`Ignore` names the members that are set only when the object is created:
+
+```csharp
+[Updatable(Ignore = new[] { nameof(Order.Id), nameof(Order.CreatedAt) })]
+public static Order Map(OrderRequest source) => new()
+{
+    Id = source.Id ?? Guid.NewGuid(),
+    CreatedAt = DateTime.UtcNow,
+    Comment = source.Comment
+};
+```
+
+`Map(source, dest)` changes only `Comment`. If `dest` is `null`, a new `Order` is created with all members. An ignored member can be `init`-only. The names are members of the destination itself, not of its nested objects. On a class, `Ignore` applies to every mapping that has such a member; on a method, a name that the mapping does not set reports [AM0023](diagnostics.md#am0023). Update methods generated by `[Adapt]` follow the same setting.
+
+### Collections
+
 Collection properties are skipped by default. Updating them is opt-in:
 
 ```csharp
@@ -257,7 +334,7 @@ The [collection contract tests](../tests/AlephMapper.IntegrationTests/Collection
 
 Supported C# `switch` patterns are lowered to conditional expressions. The input can be evaluated **more than once** after lowering, unlike a native C# switch. Inlined helper arguments can also be duplicated, skipped, or reordered. Use stable, side-effect-free inputs and arguments in projection code.
 
-Unsupported or non-exhaustive switch patterns report `AM0019`. Check the [switch-pattern support matrix](switch-parity-matrix.md) for precise coverage. The resulting tree must still be translatable by the selected LINQ provider.
+Unsupported patterns and a `switch` that does not handle every value report `AM0019`. A last arm such as `false` or `null` is enough when the other arms handle all remaining values. The variables of `is` patterns, such as `order.Date is { } date ? date.Year : 0`, are replaced with their values. Check the [switch-pattern support matrix](switch-parity-matrix.md) for precise coverage. The resulting tree must still be translatable by the selected LINQ provider.
 
 For tested computed projections, predicates, null navigation, and nested mapping on EF Core SQLite 11.0.0, see the [SQL translation evidence](sqlite-translation-evidence.md). This evidence is scoped to those shapes and provider version.
 
@@ -280,11 +357,13 @@ Inspect the generated source for inlined helpers, adapted members, null handling
 
 For every `AMxxxx` ID, default severity, cause, fix, and missing-companion consequence, use the [diagnostic catalog](diagnostics.md). For exact companion signatures, see the [generated API reference](generated-api-reference.md).
 
-- **Missing generated method:** check that the mapper and its enclosing types are `partial`, the method is `static` with a single-expression body (`AM0025`), and the attribute placement. For C# 14 extension members, verify Roslyn 5.0+ and the supported member forms (`AM0020`).
-- **Expression missing with `AM0016`:** a receiver such as `GetAddress()?.City` cannot be repeated for a null check. Use a member path, make the method a single expression that AlephMapper can inline, or select `NullConditionalRewrite.Ignore`. Member paths in mappings that return `bool` use `Ignore` by default and are not affected.
+- **Missing generated method:** check that the mapper and its enclosing types are `partial`, the method is `static` with a [supported body](#mapping-bodies) (`AM0025`), and the attribute placement. For C# 14 extension members, verify Roslyn 5.0+ and the supported member forms (`AM0020`).
+- **Expression missing with `AM0016`:** a receiver such as `GetAddress()?.City` cannot be repeated for a null check. Use a member path, give the method a body that AlephMapper can inline, or select `NullConditionalRewrite.Ignore`. Member paths in mappings that return `bool` use `Ignore` by default and are not affected.
 - **EF Core cannot translate a projection:** inspect the generated expression and the provider exception. A generated C# expression tree does not guarantee SQL translation.
-- **Helper was not inlined:** use a supported, visible method with a single-expression body, in a static class or in a type with an AlephMapper attribute; cyclic helper calls are rejected (`AM0002`/`AM0003`).
-- **Companion missing with `AM0026`:** an inlined helper of another class uses a member that only that class can access. Make the member `internal`, or move the helper into the mapper.
+- **Helper was not inlined (`AM0028`):** use a static method of the same project with a [supported body](#mapping-bodies), which does not use private members of its class; cyclic helper calls are rejected (`AM0002`/`AM0003`).
+- **EF Core loads the whole object for one property (`AM0029`):** the property is calculated in C# and [cannot be inlined](#calculated-properties).
+- **Companion missing with `AM0026`:** the mapping uses a type with the `file` modifier. Declare the type `internal`.
+- **Expression missing with `AM0027`:** the mapping or an inlined helper uses C# that an expression tree cannot contain, such as `text[..5]`, `with`, `out var` or `["key"] = value`. The [diagnostic catalog](diagnostics.md#am0027) lists replacements. Update overloads are not affected.
 - **`[Experimental]` and `[Obsolete]` members:** suppress the compiler diagnostic where the mapping is written, for example with `#pragma warning disable`. The generated copy of the code does not report it again. Use of an `[Obsolete(..., error: true)]` member cannot be suppressed.
 - **Null reference after `?.`:** `NullConditionalRewrite.Ignore` removes the null check, and mappings that return `bool` use it by default for member paths. Call the original method in memory, or select `Rewrite`.
 - **Adaptation failed:** check used members, constructors, destination writeability, and `Name` for expression generation. See the [`[Adapt]` guide](Adapt-Attribute.md).

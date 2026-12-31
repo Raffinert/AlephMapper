@@ -13,14 +13,16 @@ namespace AlephMapper.SyntaxRewriters;
 
 internal sealed partial class InliningResolver
 {
-    private SyntaxNode RewriteExtensionCall(InvocationExpressionSyntax node, IMethodSymbol method)
+    private SyntaxNode? RewriteExtensionCall(InvocationExpressionSyntax node, IMethodSymbol method)
     {
         if (IsAfterPreservedOperator(node, method))
             return node;
-        if (!catalog.TryGetValue(method, out var mapping)) return UnsupportedExtension(node, method);
-        if (!TryBindCallArguments(node, method, mapping, out var substitutions))
-            return UnsupportedExtension(node, method);
-        return ExpandExtension(node, mapping, substitutions);
+        // Like any other method, it can be called where its body cannot be used.
+        return catalog.TryGetValue(method, out var mapping) &&
+               TryBindCallArguments(node, method, mapping, out var substitutions) &&
+               TryExpandBody(mapping, mapping.MethodSymbol, substitutions, out var body, includeUntyped: true)
+            ? Group(body, node)
+            : KeepCall(node, method);
     }
 
     private SyntaxNode RewriteExtensionProperty(ExpressionSyntax node, IPropertySymbol property,
@@ -49,8 +51,9 @@ internal sealed partial class InliningResolver
         IReadOnlyDictionary<IParameterSymbol, ExpressionSyntax> substitutions)
     {
         if (!TryExpandBody(mapping, mapping.MethodSymbol, substitutions, out var body, includeUntyped: true, extensionExpansion: true)) return original;
-        return (body is ObjectCreationExpressionSyntax
-            ? body
-            : ParenthesizedExpression(body)).WithTriviaFrom(original);
+        return Group(body, original);
     }
+
+    private static SyntaxNode Group(ExpressionSyntax body, SyntaxNode original) =>
+        (body is ObjectCreationExpressionSyntax ? body : ParenthesizedExpression(body)).WithTriviaFrom(original);
 }

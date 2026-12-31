@@ -29,5 +29,8 @@ AM0021 | AlephMapper | Warning | Mapper must be a static partial class with part
 AM0022 | AlephMapper | Warning | Generated companion signature conflicts with another member.
 AM0023 | AlephMapper | Warning | Mapping cannot update an existing destination in place.
 AM0024 | AlephMapper | Error | Requested name of a generated member is not valid.
-AM0025 | AlephMapper | Warning | Marked method has no source parameter, is async, or is not a single expression.
-AM0026 | AlephMapper | Warning | Code of an inlined helper uses a member that the mapper cannot access.
+AM0025 | AlephMapper | Warning | Marked method has no source parameter, is async, or has a body that cannot be one expression.
+AM0026 | AlephMapper | Warning | Mapping uses a file-local type that the generated file cannot use.
+AM0027 | AlephMapper | Warning | Mapping contains syntax that an expression tree does not support.
+AM0028 | AlephMapper | Warning | Expression calls a helper with a whole source object, because the helper is not inlined.
+AM0029 | AlephMapper | Warning | Expression reads a calculated property of the source that is not inlined.

@@ -66,7 +66,7 @@ Any value other than `Auto` applies to both the expression and the mapping metho
 
 ## Basic usage
 
-The template must be a static method with a single-expression body (`=> expression` or `{ return expression; }`) in a `partial` class, record, or struct, and must have at least one parameter. The first parameter is the adapted source; the return type is the template destination. Any remaining parameters are retained unchanged.
+The template must be a static method with a [body that can be one expression](advanced-usage.md#mapping-bodies) in a `partial` class, record, or struct, and must have at least one parameter. The first parameter is the adapted source; the return type is the template destination. Any remaining parameters are retained unchanged.
 
 ```csharp
 using AlephMapper;

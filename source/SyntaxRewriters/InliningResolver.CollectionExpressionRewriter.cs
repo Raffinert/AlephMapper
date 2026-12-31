@@ -64,7 +64,7 @@ internal sealed partial class InliningResolver
             model.GetTypeInfo(node).ConvertedType is not { TypeKind: not TypeKind.Error } targetType ||
             !TryGetCollectionTarget(targetType, out var kind, out var elementType))
         {
-            return base.VisitCollectionExpression(node);
+            return KeepCollectionExpression(node);
         }
 
         if (node.Elements.Count == 0)
@@ -86,13 +86,13 @@ internal sealed partial class InliningResolver
                     break;
                 case SpreadElementSyntax spreadElement:
                     if (!TryRewriteSpread(spreadElement, elementType, out var spread, out var covariant))
-                        return base.VisitCollectionExpression(node);
+                        return KeepCollectionExpression(node);
                     needsTypeArguments |= covariant;
                     segments.Add((null, spread));
                     break;
                 default:
                     // Element kinds added by newer language versions are left for the compiler to report.
-                    return base.VisitCollectionExpression(node);
+                    return KeepCollectionExpression(node);
             }
         }
 
@@ -107,7 +107,7 @@ internal sealed partial class InliningResolver
                     ? ObjectCreationExpression(TargetTypeSyntax(targetType), null, initializer)
                     : CreateFromSequence(targetType, CreateArray(elementType, onlyItems)),
             };
-            return created?.WithTriviaFrom(node) ?? base.VisitCollectionExpression(node);
+            return created?.WithTriviaFrom(node) ?? KeepCollectionExpression(node);
         }
 
         // Explicit type arguments are only needed when a covariant spread would infer another element type.
@@ -122,7 +122,17 @@ internal sealed partial class InliningResolver
             CollectionTargetKind.List => EnumerableCall("ToList", typeArgument, sequence),
             _ => CreateFromSequence(targetType, sequence),
         };
-        return result?.WithTriviaFrom(node) ?? base.VisitCollectionExpression(node);
+        return result?.WithTriviaFrom(node) ?? KeepCollectionExpression(node);
+    }
+
+    /// <summary>Leaves a collection expression as it is, which only an ordinary method allows.</summary>
+    private SyntaxNode? KeepCollectionExpression(CollectionExpressionSyntax node)
+    {
+        if (options.Target == GenerationTarget.Expression && CanQuerySemanticModel(node) &&
+            model.GetTypeInfo(node).ConvertedType is { TypeKind: not TypeKind.Error } type)
+            _context.UnsupportedSyntax.Add((node.GetLocation(),
+                $"a collection expression of type '{type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}'"));
+        return base.VisitCollectionExpression(node);
     }
 
     private ExpressionSyntax VisitExpression(ExpressionSyntax expression) =>

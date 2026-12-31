@@ -228,7 +228,7 @@ public class ExpressionNamingTests
         await Assert.That(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)).IsEmpty();
         var result = driver.GetRunResult().Results.Single();
         return (
-            result.GeneratedSources.SelectMany(source => source.SyntaxTree.GetRoot().DescendantNodes())
+            result.GeneratedSources.Where(source => source.HintName != "AlephMapper.Attributes.g.cs").SelectMany(source => source.SyntaxTree.GetRoot().DescendantNodes())
                 .OfType<MethodDeclarationSyntax>()
                 .Select(method => method.Identifier.ValueText + "(" +
                     string.Join(", ", method.ParameterList.Parameters.Select(parameter => parameter.Type)) + ")")

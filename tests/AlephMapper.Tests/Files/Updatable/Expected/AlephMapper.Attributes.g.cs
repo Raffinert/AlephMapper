@@ -47,6 +47,20 @@ internal enum NullConditionalRewrite
 }
 
 /// <summary>
+/// Supports <c>throw</c> in generated expressions, which an expression tree cannot contain. Not intended for other use.
+/// </summary>
+[Embedded]
+[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+internal static class ExpressionThrow
+{
+    /// <summary>
+    /// Throws the exception. <paramref name="cause"/> makes the call depend on the current row, so a LINQ provider
+    /// does not run it before the query.
+    /// </summary>
+    public static T Throw<T>(object? cause, Exception exception) => throw exception;
+}
+
+/// <summary>
 /// Marks a class to generate projectable companion methods.
 /// </summary>
 [Embedded]
@@ -82,6 +96,12 @@ internal sealed class UpdatableAttribute : Attribute
     /// Gets or sets the policy for handling collection updates during mapping operations
     /// </summary>
     public CollectionPropertiesPolicy CollectionProperties { get; set; } = CollectionPropertiesPolicy.Skip;
+
+    /// <summary>
+    /// Gets or sets the names of the destination members that the mapping sets, but an update must not change, for
+    /// example <c>new[] { nameof(Order.Id) }</c>. A destination that does not exist yet is created with all members.
+    /// </summary>
+    public string[] Ignore { get; set; } = new string[0];
 }
 
 /// <summary>

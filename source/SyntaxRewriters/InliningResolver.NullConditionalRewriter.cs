@@ -41,7 +41,9 @@ internal partial class InliningResolver
 
         var lowering = requiresExpansion
             ? NullConditionalLowering.NullCheck
-            : NullConditionalAnalyzer.ChooseLowering(node, receiverType, model, catalog, options, CurrentTarget);
+            : NullConditionalAnalyzer.IsNeverNullSequence(node.Expression, model)
+                ? NullConditionalLowering.Remove
+                : NullConditionalAnalyzer.ChooseLowering(node, receiverType, model, catalog, options, CurrentTarget);
         var receiver = (ExpressionSyntax)Visit(node.Expression)!;
         if (lowering == NullConditionalLowering.Preserve)
         {
@@ -281,6 +283,13 @@ internal partial class InliningResolver
 
         if (member is IPropertySymbol property && RoslynCompatibility.IsExtensionType(property.ContainingType))
             return RewriteExtensionProperty(node, property, targetExpression, receiverAlreadyVisited: true);
+        if (member is IPropertySymbol { IsStatic: false } instanceProperty && ComputedProperty.IsComputed(instanceProperty) &&
+            TryInlineProperty(node, instanceProperty, targetExpression,
+                node.Ancestors().OfType<ConditionalAccessExpressionSyntax>().FirstOrDefault(conditional => conditional.WhenNotNull.Span.Contains(node.Span)) is { } owner
+                    ? model.GetTypeInfo(owner.Expression).Type
+                    : null,
+                isSource: node.Parent is ConditionalAccessExpressionSyntax access && IsSourcePath(access.Expression)) is { } body)
+            return body;
         ReportInaccessible(member);
         var memberAccess = MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, targetExpression, node.Name);
         return memberAccess.WithTriviaFrom(node);

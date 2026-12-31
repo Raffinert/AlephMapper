@@ -22,26 +22,26 @@ public sealed class AlephSourceGenerator : IIncrementalGenerator
         var projectableMappers = context.SyntaxProvider.ForAttributeWithMetadataName(
             typeof(ProjectableAttribute).FullName,
             MapperCandidate.IsAttributeTarget,
-            static (attributeContext, cancellationToken) => MapperSourceOutput.Create(
+            static (attributeContext, cancellationToken) => MapperResultCache.GetOrCreate(
                 attributeContext,
                 MapperAttributeKind.Projectable,
-                cancellationToken));
+                () => MapperSourceOutput.Create(attributeContext, MapperAttributeKind.Projectable, cancellationToken)));
 
         var updatableMappers = context.SyntaxProvider.ForAttributeWithMetadataName(
             typeof(UpdatableAttribute).FullName,
             MapperCandidate.IsAttributeTarget,
-            static (attributeContext, cancellationToken) => MapperSourceOutput.Create(
+            static (attributeContext, cancellationToken) => MapperResultCache.GetOrCreate(
                 attributeContext,
                 MapperAttributeKind.Updatable,
-                cancellationToken));
+                () => MapperSourceOutput.Create(attributeContext, MapperAttributeKind.Updatable, cancellationToken)));
 
         var adaptableMappers = context.SyntaxProvider.ForAttributeWithMetadataName(
             typeof(AdaptAttribute).FullName,
             MapperCandidate.IsAttributeTarget,
-            static (attributeContext, cancellationToken) => MapperSourceOutput.Create(
+            static (attributeContext, cancellationToken) => MapperResultCache.GetOrCreate(
                 attributeContext,
                 MapperAttributeKind.Adapt,
-                cancellationToken));
+                () => MapperSourceOutput.Create(attributeContext, MapperAttributeKind.Adapt, cancellationToken)));
 
         RegisterMapperOutput(context, projectableMappers, "Projectable");
         RegisterMapperOutput(context, updatableMappers, "Updatable");

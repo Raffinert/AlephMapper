@@ -32,7 +32,7 @@ internal sealed class SuppressedDiagnostics
             AddSymbol(constraint);
 
         // The generated code also names types that are only inferred in the mapping, for example in casts.
-        foreach (var expression in mapping.BodyExpression.DescendantNodesAndSelf().OfType<ExpressionSyntax>())
+        foreach (var expression in mapping.Body.DescendantNodesAndSelf().OfType<ExpressionSyntax>())
         {
             AddSymbol(mapping.SemanticModel.GetSymbolInfo(expression).Symbol);
             var type = mapping.SemanticModel.GetTypeInfo(expression);
@@ -70,7 +70,7 @@ internal sealed class SuppressedDiagnostics
     }
 
     /// <summary>Adds the members of a type that replaces an original type of the mapping, as far as the code uses them.</summary>
-    public void AddAdaptedType(ITypeSymbol type, ExpressionSyntax body)
+    public void AddAdaptedType(ITypeSymbol type, SyntaxNode body)
     {
         var names = new HashSet<string>(body.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().Select(name => name.Identifier.ValueText));
         AddAdaptedType(type, names, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default));

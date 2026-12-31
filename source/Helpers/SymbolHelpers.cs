@@ -42,6 +42,17 @@ internal static class SymbolHelpers
         public static readonly MethodComparer Instance = new MethodComparer();
     }
 
+    /// <summary>Whether the symbol is, or is a member of, a type that only its own file can use.</summary>
+    public static bool IsFileLocal(ISymbol symbol)
+    {
+        for (var type = symbol as INamedTypeSymbol ?? symbol.ContainingType; type != null; type = type.ContainingType)
+        {
+            if (type.IsFileLocal) return true;
+        }
+
+        return false;
+    }
+
     public static bool HasAttribute(ISymbol sym, string fullName)
     {
         var attribute = GetAttribute(sym, fullName);

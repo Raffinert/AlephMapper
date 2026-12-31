@@ -29,22 +29,48 @@ internal sealed partial class InliningResolver(
     private bool _extensionExpansion;
     private readonly InliningContext _context = context ?? new();
 
+    // Code that was rewritten for the body of a helper, and is needed again because the call stays as it is.
+    // Without it, the work would double with every nested call.
+    private readonly Dictionary<SyntaxNode, SyntaxNode?> _rewritten = [];
+
+    /// <summary>Rewrites the node. The next visit returns the same result.</summary>
+    private ExpressionSyntax VisitOnce(ExpressionSyntax node)
+    {
+        _rewritten.Remove(node);
+        var result = Visit(node);
+        _rewritten[node] = result;
+        return (ExpressionSyntax)result!;
+    }
+
     public override SyntaxNode? Visit(SyntaxNode? node)
     {
+        if (node is not null && _rewritten.Count > 0 && _rewritten.TryGetValue(node, out var known))
+        {
+            _rewritten.Remove(node);
+            return known;
+        }
         if (_context.OutputType is null && node is not null && CanQuerySemanticModel(node))
         {
             var symbol = model.GetEnclosingSymbol(node.SpanStart);
             _context.OutputType = symbol as INamedTypeSymbol ?? symbol?.ContainingType;
+            _context.UsedNames = CollectUsedNames(node);
             if (_context.OutputType is not null && RoslynCompatibility.IsExtensionType(_context.OutputType)) _context.OutputType = _context.OutputType.ContainingType;
         }
+        if (options.Target == GenerationTarget.Expression && node is ExpressionSyntax expression && CanQuerySemanticModel(node) &&
+            ExpressionTreeRules.FindProblem(expression, model) is { } problem)
+            _context.UnsupportedSyntax.Add((node.GetLocation(), problem));
         return base.Visit(node);
     }
 
+    public IReadOnlyList<(Location Location, string Description)> UnsupportedSyntax => _context.UnsupportedSyntax;
     public IReadOnlyList<(ISymbol Member, string Reason)> UnsupportedExtensions => _context.UnsupportedExtensions;
     // Only the currently visited switch arm owns these locals. Keep the original
     // Roslyn symbols, not their identifier text, to avoid collisions with callers.
     private readonly Stack<(ISymbol Symbol, ExpressionSyntax Replacement)> _switchPatternVariables = new();
+    // The variables of 'is' patterns, which can be used after the pattern.
+    private readonly Dictionary<ISymbol, ExpressionSyntax> _patternVariables = new(SymbolEqualityComparer.Default);
     public IEnumerable<MappingAnalysis> InlinedMappings => _context.InlinedMethods.Values;
+    public IReadOnlyList<(Location Location, string Name, string Reason)> UnsupportedVariables => _context.UnsupportedVariables;
     public IReadOnlyList<ISymbol> InaccessibleMembers => _context.InaccessibleMembers;
 
     public IReadOnlyList<CircularReferenceInfo> CircularReferences => _context.CircularReferences;
@@ -98,6 +124,8 @@ internal sealed partial class InliningResolver(
         foreach (var variable in _lambdaVariables)
             if (SymbolEqualityComparer.Default.Equals(symbol, variable.Symbol))
                 return variable.Replacement.WithTriviaFrom(node);
+        if (_instance is not null && symbol is not null && ComputedProperty.IsImplicitMember(node, symbol))
+            return RewriteInstanceMember(node, symbol);
         if (TryRewriteExpandedName(node, node, symbol, out var expandedReference))
             return expandedReference;
         foreach (var patternVariable in _switchPatternVariables)
@@ -105,6 +133,16 @@ internal sealed partial class InliningResolver(
             if (SymbolEqualityComparer.Default.Equals(symbol, patternVariable.Symbol))
                 return patternVariable.Replacement.WithTriviaFrom(node);
         }
+
+        if (symbol is not null && _patternVariables.TryGetValue(symbol, out var patternValue))
+            return ParenthesizeCompositeExpression(patternValue).WithTriviaFrom(node);
+
+        if (symbol is not null && _localNames.TryGetValue(symbol, out var localName))
+            return node.WithIdentifier(IdentifierNames.Token(localName).WithTriviaFrom(node.Identifier));
+
+        // 'var' is bound to the inferred type, which cannot always be written.
+        if (node.IsVar && symbol is ITypeSymbol { Name: not "var" })
+            return node;
 
         if (parameterSubstitutions is not null &&
             symbol is IParameterSymbol parameter &&
@@ -135,7 +173,8 @@ internal sealed partial class InliningResolver(
             if (target is INamedTypeSymbol or INamespaceSymbol)
             {
                 var qualified = QualifiedName((INamespaceOrTypeSymbol)target);
-                return ParseName(qualified).WithTriviaFrom(node);
+                // The name of a type can be a keyword, for example 'int' for Int32.
+                return (target is INamedTypeSymbol ? ParseTypeName(qualified) : ParseName(qualified)).WithTriviaFrom(node);
             }
 
             if (TryQualifyStaticName(node, node, target, out var staticReference))
@@ -273,20 +312,20 @@ internal sealed partial class InliningResolver(
                             !delInvoke.Parameters.Select(p => p.Type).SequenceEqual(
                                 methodGroup.Parameters.Select(p => p.Type), SymbolEqualityComparer.Default))
                         {
-                            return base.VisitInvocationExpression(node);
+                            return KeepCall(node, invokedMethod);
                         }
 
                         var lambdaParams = callee.Parameters
-                            .Select(p => Parameter(Identifier(p.Name)))
+                            .Select(p => Parameter(IdentifierNames.Token(p.Name)))
                             .ToArray();
 
                         // Rewriting the receiver is not recursion into the method-group
                         // callee. Do it before pushing the callee on the call stack,
                         // so Select(Normalize).Select(Normalize) is accepted.
-                        var rewrittenReceiver = (ExpressionSyntax)Visit(node.Expression)!;
+                        var rewrittenReceiver = VisitOnce(node.Expression);
 
                         if (!TryExpandBody(callee, methodGroup, null, out var substitutedBody, includeUntyped: true))
-                            return base.VisitInvocationExpression(node);
+                            return KeepCall(node, invokedMethod);
                         // Lambda parameters intentionally keep the callee's parameter names.
 
                         LambdaExpressionSyntax lambda;
@@ -313,7 +352,7 @@ internal sealed partial class InliningResolver(
         var directCallMethod = SymbolHelpers.Normalize(invokedMethod);
         if (!catalog.TryGetValue(directCallMethod, out var callee2))
         {
-            return base.VisitInvocationExpression(node)?.WithoutTrivia();
+            return KeepCall(node, invokedMethod)?.WithoutTrivia();
         }
 
         // NullConditionalRewrite.None must leave the original conditional call intact.
@@ -325,11 +364,11 @@ internal sealed partial class InliningResolver(
 
         if (!TryBindCallArguments(node, invokedMethod, callee2, out var substitutionsMap))
         {
-            return base.VisitInvocationExpression(node)?.WithoutTrivia();
+            return KeepCall(node, invokedMethod)?.WithoutTrivia();
         }
 
         if (!TryExpandBody(callee2, invokedMethod, substitutionsMap, out var substituted))
-            return base.VisitInvocationExpression(node)?.WithoutTrivia();
+            return KeepCall(node, invokedMethod)?.WithoutTrivia();
         if (NeedsGroupingAtInlineSite(node, substituted))
             substituted = ParenthesizedExpression(substituted);
         return substituted;

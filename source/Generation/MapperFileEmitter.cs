@@ -1,3 +1,4 @@
+using AlephMapper.Helpers;
 using Microsoft.CodeAnalysis;
 using System;
 using System.Collections.Generic;
@@ -109,7 +110,7 @@ internal static class MapperFileEmitter
     private static string LegacyHint(INamedTypeSymbol type)
     {
         var ns = type.ContainingNamespace.IsGlobalNamespace ? "" : type.ContainingNamespace.ToDisplayString();
-        return (ns.Length == 0 ? "" : ns.Replace('.', '_') + "_") +
+        return (ns.Length == 0 ? "" : ns.Replace("@", "").Replace('.', '_') + "_") +
                type.Name + "_GeneratedMappings.g.cs";
     }
 
@@ -128,8 +129,9 @@ internal static class MapperFileEmitter
     private static string GetTypeDeclarationName(INamedTypeSymbol type)
     {
         return type.TypeParameters.Length == 0
-            ? type.Name
-            : type.Name + "<" + string.Join(", ", type.TypeParameters.Select(static parameter => parameter.Name)) + ">";
+            ? IdentifierNames.EscapeType(type.Name)
+            : IdentifierNames.EscapeType(type.Name) + "<" +
+              string.Join(", ", type.TypeParameters.Select(static parameter => IdentifierNames.EscapeType(parameter.Name))) + ">";
     }
 }
 

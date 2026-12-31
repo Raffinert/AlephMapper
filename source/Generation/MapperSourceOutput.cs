@@ -3,6 +3,7 @@
 using AlephMapper.Generation.Emitters;
 using AlephMapper.Helpers;
 using AlephMapper.Models;
+using AlephMapper.SyntaxRewriters;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using System;
@@ -49,7 +50,7 @@ internal static class MapperSourceOutput
                 var descriptor = mapperType.GetTypeMembers().Any(RoslynCompatibility.IsExtensionType)
                     ? DiagnosticDescriptors.UnsupportedExtensionMember : DiagnosticDescriptors.InvalidMapperDeclaration;
                 return new MapperGenerationResult(null, null, ImmutableArray.Create(GenerationDiagnostic.From(Diagnostic.Create(
-                    descriptor, mapperDeclaration.Identifier.GetLocation(), mapperType.Name, MapperDeclarationValidator.RequiredDeclaration))));
+                    descriptor, mapperDeclaration.Identifier.GetLocation(), mapperType.Name, MapperDeclarationValidator.IneligibleReason(mapperType)))));
             }
 
             var mappings = CreateMapperAnalyses(compilation, mapperType, cancellationToken);
@@ -121,12 +122,12 @@ internal static class MapperSourceOutput
                      .ThenBy(static reference => reference.Span.Start))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (declarationReference.GetSyntax(cancellationToken) is not TypeDeclarationSyntax declaration)
+            if (declarationReference.ReadSyntax(cancellationToken) is not TypeDeclarationSyntax declaration)
             {
                 continue;
             }
 
-            var semanticModel = compilation.GetSemanticModel(declaration.SyntaxTree);
+            var semanticModel = GenerationScope.GetModel(compilation, declaration.SyntaxTree);
             foreach (var member in RoslynCompatibility.GetExtensionMembers(declaration))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -134,7 +135,7 @@ internal static class MapperSourceOutput
                 if (extension is not null) mappings.Add(extension);
             }
             foreach (var method in declaration.Members.OfType<MethodDeclarationSyntax>()
-                         .Where(static method => MappingAnalysisFactory.ExtractBodyExpression(method) is not null)
+                         .Where(static method => MappingAnalysisFactory.ExtractBody(method) is not null)
                          .OrderBy(static method => method.SpanStart))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -166,22 +167,29 @@ internal static class MapperSourceOutput
             var symbol = method.AssociatedSymbol ?? method;
             foreach (var reference in symbol.DeclaringSyntaxReferences)
             {
-                var syntax = reference.GetSyntax(cancellationToken);
-                return MappingAnalysisFactory.CreateExtension(compilation.GetSemanticModel(syntax.SyntaxTree), syntax, cancellationToken);
+                var syntax = reference.ReadSyntax(cancellationToken);
+                return MappingAnalysisFactory.CreateExtension(GenerationScope.GetModel(compilation, syntax.SyntaxTree), syntax, cancellationToken);
             }
             return null;
+        }
+        if (method.AssociatedSymbol is IPropertySymbol property)
+        {
+            return ComputedProperty.IsComputed(property) &&
+                   property.DeclaringSyntaxReferences[0].ReadSyntax(cancellationToken) is PropertyDeclarationSyntax declaration
+                ? MappingAnalysisFactory.CreateProperty(GenerationScope.GetModel(compilation, declaration.SyntaxTree), declaration, property)
+                : null;
         }
         foreach (var declarationReference in method.DeclaringSyntaxReferences
                      .OrderBy(static reference => reference.SyntaxTree.FilePath, StringComparer.Ordinal)
                      .ThenBy(static reference => reference.Span.Start))
         {
-            if (declarationReference.GetSyntax(cancellationToken) is not MethodDeclarationSyntax declaration ||
-                MappingAnalysisFactory.ExtractBodyExpression(declaration) is null)
+            if (declarationReference.ReadSyntax(cancellationToken) is not MethodDeclarationSyntax declaration ||
+                MappingAnalysisFactory.ExtractBody(declaration) is null)
             {
                 continue;
             }
 
-            var semanticModel = compilation.GetSemanticModel(declaration.SyntaxTree);
+            var semanticModel = GenerationScope.GetModel(compilation, declaration.SyntaxTree);
             return MappingAnalysisFactory.Create(semanticModel, declaration, cancellationToken);
         }
 
@@ -197,7 +205,7 @@ internal static class MapperSourceOutput
         var primaryCandidate = mapperType.DeclaringSyntaxReferences
             .OrderBy(static reference => reference.SyntaxTree.FilePath, StringComparer.Ordinal)
             .ThenBy(static reference => reference.Span.Start)
-            .Select(reference => reference.GetSyntax(cancellationToken) as TypeDeclarationSyntax)
+            .Select(reference => reference.ReadSyntax(cancellationToken) as TypeDeclarationSyntax)
             .Where(static declaration => declaration is not null)
             .SelectMany(declaration => GetMapperCandidates(compilation, declaration!, cancellationToken))
             .OrderBy(static current => current.FilePath, StringComparer.Ordinal)
@@ -214,7 +222,7 @@ internal static class MapperSourceOutput
         TypeDeclarationSyntax mapperDeclaration,
         CancellationToken cancellationToken)
     {
-        var semanticModel = compilation.GetSemanticModel(mapperDeclaration.SyntaxTree);
+        var semanticModel = GenerationScope.GetModel(compilation, mapperDeclaration.SyntaxTree);
 
         if (ContainsAlephMapperAttribute(mapperDeclaration.AttributeLists, semanticModel, cancellationToken, out var classKind))
         {

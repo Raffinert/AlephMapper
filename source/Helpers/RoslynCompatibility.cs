@@ -44,6 +44,15 @@ internal static class RoslynCompatibility
 #endif
     }
 
+    public static bool IsExtensionBlock(SyntaxNode node)
+    {
+#if ALEPHMAPPER_ROSLYN5
+        return node is ExtensionBlockDeclarationSyntax;
+#else
+        return false;
+#endif
+    }
+
     public static bool IsExtensionMember(SyntaxNode node)
     {
 #if ALEPHMAPPER_ROSLYN5

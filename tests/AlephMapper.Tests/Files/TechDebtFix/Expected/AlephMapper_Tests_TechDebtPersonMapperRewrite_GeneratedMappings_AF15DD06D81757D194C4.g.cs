@@ -24,7 +24,7 @@ partial class TechDebtPersonMapperRewrite
         {
             Name = person.Name,
             AddressStr = (person.Address != null
-                ? (person.Address.FormattedAddress)
+                ? ($"{person.Address.Street}, {person.Address.City}")
                 : (string)null) ?? "No Address"
         };
 }

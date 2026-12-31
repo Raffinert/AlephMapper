@@ -43,7 +43,7 @@ internal static class AdaptationValidator
         }
 
         var destinationCreations = GetDestinationCreations(
-            mapping.BodyExpression,
+            mapping.Body,
             mapping.SemanticModel,
             mapping.ReturnType).ToArray();
         var hasInlinedDestinationCreation = inlinedBody.GetAnnotatedNodes(SyntaxRewriters.InliningResolver.InlinedReturnCreationAnnotation).Any();
@@ -62,7 +62,7 @@ internal static class AdaptationValidator
                 DiagnosticDescriptors.AdaptUnsupportedSyntax,
                 location,
                 mapping.MethodSymbol.Name,
-                mapping.BodyExpression.Kind()));
+                mapping.Body.Kind()));
             isValid = false;
         }
         else if (FindIncompatibleConstructor(destinationCreations, adaptation.DestinationType,
@@ -76,7 +76,7 @@ internal static class AdaptationValidator
             isValid = false;
         }
 
-        var sourcePaths = CollectSourceMemberPaths(mapping.BodyExpression, mapping.SemanticModel, mapping.Parameters[0]);
+        var sourcePaths = CollectSourceMemberPaths(mapping.Body, mapping.SemanticModel, mapping.Parameters[0]);
         foreach (var path in sourcePaths)
         {
             if (!TryResolveReadablePath(adaptation.SourceType, path, out _))
@@ -122,7 +122,7 @@ internal static class AdaptationValidator
         return isValid;
     }
 
-    private static IEnumerable<string[]> CollectSourceMemberPaths(ExpressionSyntax body, SemanticModel semanticModel, IParameterSymbol sourceParameter)
+    private static IEnumerable<string[]> CollectSourceMemberPaths(SyntaxNode body, SemanticModel semanticModel, IParameterSymbol sourceParameter)
     {
         return body.DescendantNodesAndSelf()
             .OfType<MemberAccessExpressionSyntax>()
@@ -159,7 +159,7 @@ internal static class AdaptationValidator
     }
 
     private static IEnumerable<ExpressionSyntax> GetDestinationCreations(
-        ExpressionSyntax body,
+        SyntaxNode body,
         SemanticModel semanticModel,
         ITypeSymbol originalDestinationType)
     {
