@@ -11,6 +11,7 @@
     <PackageId>AlephMapper</PackageId>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/Raffinert/AlephMapper</PackageProjectUrl>
+    <PackageIcon>alephmapper-icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>mapping;source-generator;LINQ;expression-tree;projection;EF-Core;object-mapping</PackageTags>
     <RepositoryType>git</RepositoryType>
@@ -29,6 +30,7 @@
     <Compile Remove="Roslyn4/**" />
     <ProjectReference Include="Roslyn4/AlephMapper.Roslyn4.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="../README.md" pack="true" PackagePath="." />
+    <None Include="../assets/alephmapper-icon.png" Pack="true" PackagePath="." />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
   </ItemGroup>
 

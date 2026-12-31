@@ -2,7 +2,7 @@
 
 ## Verified scope
 
-The source tree declares version `0.11.1` in [`Analyzer.Shared.props`](../source/Analyzer.Shared.props). This is a source/package-build version claim, not a claim that 0.11.1 has been published to NuGet. The [installation guide](installation-and-compatibility.md) shows a `0.11.1` reference for a build of this source; check the [NuGet package page](https://www.nuget.org/packages/AlephMapper) for published versions before installing from that feed.
+The source tree declares version `0.11.2` in [`Analyzer.Shared.props`](../source/Analyzer.Shared.props). This is a source/package-build version claim, not a claim that 0.11.2 has been published to NuGet. The [installation guide](installation-and-compatibility.md) shows a `0.11.2` reference for a build of this source; check the [NuGet package page](https://www.nuget.org/packages/AlephMapper) for published versions before installing from that feed.
 
 The package carries separate Roslyn 4.8 and 5.0 analyzer assets. The repository's compiler verifier exercises Roslyn 4.8.0, 4.14.0, 5.0.0, and the installed SDK compiler against a built package. C# 14 extension members require a C# 14 compiler and the Roslyn 5.0 asset. SQLite behavior has integration tests for selected projections; other EF Core providers and every expression shape are not certified by the suite. See [compatibility](installation-and-compatibility.md) and the [extension matrix](extension-members-compatibility-matrix.md).
 
@@ -11,7 +11,7 @@ The package carries separate Roslyn 4.8 and 5.0 analyzer assets. The repository'
 1. Choose the release version and update `source/Analyzer.Shared.props`, current install examples, skill guidance, and generated snapshots as needed. Keep historical release notes versioned to their original releases.
 2. Write release notes describing user-facing API and diagnostic changes. Review generated member signatures and diagnostic IDs for compatibility.
 3. Run the contributor guide's restore, Release build, full test suite, sample, documentation fixture, and link check.
-4. Pack into a fresh isolated directory and run `python scripts/verify_roslyn_compatibility.py --package-dir <directory>`. Verify the package contains both analyzer bands and a README, and inspect its `.nuspec` repository/version metadata.
+4. Pack into a fresh isolated directory and run `python scripts/verify_roslyn_compatibility.py --package-dir <directory>`. Verify the package contains both analyzer bands, the README, and the embedded 128 × 128 PNG icon, and inspect its `.nuspec` repository/version metadata.
 5. Review symbol/PDB and Source Link evidence for the exact artifact. Do not infer source provenance from a project property alone.
 6. Review the CI artifact and package-consumption smoke result. Obtain maintainer approval for publication using the repository's actual release process; publication is a separate action.
 

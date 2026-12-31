@@ -10,6 +10,7 @@ import argparse
 import re
 import sys
 import zipfile
+from xml.etree import ElementTree
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -132,7 +133,7 @@ def check_links(page: Path, markdown: str) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--write", action="store_true", help="refresh marked Markdown snippets")
-    parser.add_argument("--package-dir", type=Path, help="verify packaged README links and content")
+    parser.add_argument("--package-dir", type=Path, help="verify packaged README and icon")
     args = parser.parse_args()
     examples = snippets()
     errors: list[str] = []
@@ -172,6 +173,19 @@ def main() -> int:
         else:
             with zipfile.ZipFile(packages[0]) as package:
                 packaged_readme = package.read("README.md").decode("utf-8")
+                icon_name = "alephmapper-icon.png"
+                icon_path = ROOT / "assets" / icon_name
+                nuspecs = [name for name in package.namelist() if name.endswith(".nuspec") and "/" not in name]
+                if len(nuspecs) != 1:
+                    errors.append(f"expected exactly one root .nuspec, found {len(nuspecs)}")
+                else:
+                    metadata = ElementTree.fromstring(package.read(nuspecs[0]))
+                    if metadata.findtext("{*}metadata/{*}icon") != icon_name:
+                        errors.append(f"package .nuspec must declare icon {icon_name}")
+                if icon_name not in package.namelist():
+                    errors.append(f"package missing {icon_name}")
+                elif package.read(icon_name) != icon_path.read_bytes():
+                    errors.append("packaged icon differs from repository PNG")
             if packaged_readme.replace("\r\n", "\n") != (ROOT / "README.md").read_text(encoding="utf-8"):
                 errors.append("packaged README differs from repository README")
             for target in LINK_RE.findall(without_fences(packaged_readme)):

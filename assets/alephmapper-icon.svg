@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 410 410" role="img" aria-label="AlephMapper logo">
+  <title>AlephMapper — the point of all perspectives</title>
+  <defs>
+    <radialGradient id="upperBlue" gradientUnits="userSpaceOnUse" cx="199" cy="212" r="180">
+      <stop offset="0" stop-color="#C8FDFF"/>
+      <stop offset=".15" stop-color="#10D5FF"/>
+      <stop offset=".47" stop-color="#0869F9"/>
+      <stop offset=".85" stop-color="#1425E9"/>
+      <stop offset="1" stop-color="#1425E9"/>
+    </radialGradient>
+    <radialGradient id="ribbonBlue" gradientUnits="userSpaceOnUse" cx="207" cy="216" r="175">
+      <stop offset="0" stop-color="#E5FFFF"/>
+      <stop offset=".14" stop-color="#15C7FF"/>
+      <stop offset=".43" stop-color="#0768F6"/>
+      <stop offset=".92" stop-color="#1233E8"/>
+    </radialGradient>
+    <linearGradient id="cyanFold" gradientUnits="userSpaceOnUse" x1="268" y1="42" x2="306" y2="127">
+      <stop offset="0" stop-color="#08E4FA"/>
+      <stop offset="1" stop-color="#00D1F9"/>
+    </linearGradient>
+    <linearGradient id="bottomFold" gradientUnits="userSpaceOnUse" x1="34" y1="319" x2="145" y2="377">
+      <stop offset="0" stop-color="#00C6F6"/>
+      <stop offset="1" stop-color="#0AE7FF"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="410" height="410" rx="62" fill="#030303"/>
+  <!-- The left upper ribbon twists toward the singularity. -->
+  <path d="M102 39
+           C103 69 131 91 168 118
+           C195 138 211 151 211 173
+           C211 188 205 204 198 215
+           C167 212 125 188 88 163
+           C52 139 44 126 55 100
+           C64 79 82 58 102 39Z" fill="url(#upperBlue)"/>
+  <!-- The top right ribbon has two folds, one cyan and one blue. -->
+  <path d="M277 39
+           C309 61 342 80 351 99
+           C359 116 347 132 326 144
+           C289 167 243 187 219 214
+           C210 205 216 189 228 178
+           C244 162 268 148 281 138
+           C289 130 271 117 255 115Z" fill="url(#cyanFold)"/>
+  <path d="M351 112
+           C352 137 340 166 320 181
+           C294 200 253 206 219 217
+           C210 218 207 207 213 197
+           C230 170 287 138 321 122
+           C335 115 344 114 351 112Z" fill="url(#ribbonBlue)"/>
+  <!-- The lower left ribbon spreads outward, revealing its bright underside. -->
+  <path d="M196 219
+           C175 206 152 205 127 213
+           C92 222 63 240 52 265
+           C43 286 42 320 39 347
+           C37 360 49 364 66 360
+           C91 347 113 330 143 320
+           C166 311 187 294 195 267
+           C199 253 201 230 196 219Z" fill="url(#ribbonBlue)"/>
+  <path d="M39 347
+           C38 361 53 366 82 371
+           L146 377 L129 318
+           C98 326 74 338 55 347
+           C46 351 41 351 39 347Z" fill="url(#bottomFold)"/>
+  <!-- The lower right ribbon exits the point in another direction. -->
+  <path d="M218 218
+           C239 224 264 233 298 249
+           C330 264 353 281 374 302
+           L335 379
+           L237 306
+           C211 287 197 268 200 251
+           C201 234 209 225 218 218Z" fill="url(#ribbonBlue)"/>
+  <!-- The white Aleph: the single point shared by all four paths. -->
+  <path d="M207 194
+           C210 206 213 210 230 215
+           C214 216 209 224 207 241
+           C202 225 196 222 178 220
+           C197 216 202 208 207 194Z" fill="#F0FFFF"/>
+  <circle cx="207" cy="217" r="5" fill="#FFFFFF"/>
+</svg>
