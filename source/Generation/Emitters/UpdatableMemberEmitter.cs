@@ -48,8 +48,10 @@ internal static class UpdatableMemberEmitter
             return;
         }
 
-        // A name on the class applies to all mappings, but a name on the method must be one of its members.
-        if (MappingAnalysisFactory.GetIgnoredMembers(mapping.MemberSymbol)?.FirstOrDefault(name => !mapping.Body.DescendantNodes()
+        // A name on the class applies to all mappings, but a name on the method must be a member that the mapping or its
+        // helpers set. The members of nested objects are not searched, because only members of the result are ignored.
+        if (MappingAnalysisFactory.GetIgnoredMembers(mapping.MemberSymbol)?.FirstOrDefault(name => !inlinedBody
+                .DescendantNodesAndSelf(static node => node is not AssignmentExpressionSyntax)
                 .OfType<AssignmentExpressionSyntax>().Any(assignment => assignment.Left is IdentifierNameSyntax member && member.Identifier.ValueText == name)) is { } unknown)
         {
             context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.UpdatableNotUpdatableInPlace,

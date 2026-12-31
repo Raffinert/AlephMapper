@@ -367,6 +367,30 @@ public class CompanionCompilationTests
     }
 
     [Test]
+    public async Task Ignored_member_can_be_set_by_a_helper()
+    {
+        var (generated, diagnostics) = await Generate("""
+            public static class Helpers { public static ProductDto Build(Product p) => new() { Id = p.Id, Url = "x" }; }
+            public static partial class M { [Updatable(Ignore = new[] { "Id" })] public static ProductDto Map(Product p) => Helpers.Build(p); }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("dest.Url = \"x\";");
+        await Assert.That(generated).DoesNotContain("dest.Id");
+    }
+
+    [Test]
+    public async Task Ignored_member_of_a_nested_object_reports_AM0023()
+    {
+        var (_, diagnostics) = await Generate("""
+            public class Node { public int Id { get; set; } public Node? Child { get; set; } }
+            public static partial class M { [Updatable(Ignore = new[] { "Id" })] public static Node Map(Node n) => new() { Child = new Node { Id = n.Id } }; }
+            """);
+
+        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0023"]);
+    }
+
+    [Test]
     public async Task Null_check_before_a_calculated_property_stays_in_a_predicate()
     {
         var (generated, diagnostics) = await Generate(Invoice +

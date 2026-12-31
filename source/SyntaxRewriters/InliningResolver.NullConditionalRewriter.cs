@@ -284,7 +284,11 @@ internal partial class InliningResolver
         if (member is IPropertySymbol property && RoslynCompatibility.IsExtensionType(property.ContainingType))
             return RewriteExtensionProperty(node, property, targetExpression, receiverAlreadyVisited: true);
         if (member is IPropertySymbol { IsStatic: false } instanceProperty && ComputedProperty.IsComputed(instanceProperty) &&
-            TryInlineProperty(node, instanceProperty, targetExpression, isSource: node.Parent is ConditionalAccessExpressionSyntax access && IsSourcePath(access.Expression)) is { } body)
+            TryInlineProperty(node, instanceProperty, targetExpression,
+                node.Ancestors().OfType<ConditionalAccessExpressionSyntax>().FirstOrDefault(conditional => conditional.WhenNotNull.Span.Contains(node.Span)) is { } owner
+                    ? model.GetTypeInfo(owner.Expression).Type
+                    : null,
+                isSource: node.Parent is ConditionalAccessExpressionSyntax access && IsSourcePath(access.Expression)) is { } body)
             return body;
         ReportInaccessible(member);
         var memberAccess = MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, targetExpression, node.Name);

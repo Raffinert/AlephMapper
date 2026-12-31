@@ -35,6 +35,31 @@ internal static class ComputedProperty
             node is SimpleNameSyntax name && model.GetSymbolInfo(name).Symbol is IMethodSymbol or IEventSymbol && IsMemberOfInstance(name, model));
     }
 
+    /// <summary>
+    /// Whether the object must be converted to the type that declares the property. Otherwise the body would use a member
+    /// with the same name in the derived type, or another overload of a method that receives the object.
+    /// </summary>
+    public static bool NeedsDeclaringType(SyntaxNode body, SemanticModel model, ITypeSymbol? type, INamedTypeSymbol declaringType)
+    {
+        while (type is ITypeParameterSymbol parameter)
+            type = parameter.ConstraintTypes.FirstOrDefault(static constraint => constraint.TypeKind is TypeKind.Class or TypeKind.TypeParameter);
+        if (type is not INamedTypeSymbol { TypeKind: TypeKind.Class } derived || SymbolEqualityComparer.Default.Equals(derived, declaringType)) return false;
+
+        return body.DescendantNodesAndSelf().Any(node => node switch
+        {
+            ThisExpressionSyntax => !(node.Parent is MemberAccessExpressionSyntax access && model.GetSymbolInfo(access).Symbol is IPropertySymbol { IsStatic: false }),
+            SimpleNameSyntax name when IsMemberOfInstance(name, model) => IsHidden(name.Identifier.ValueText),
+            _ => false
+        });
+
+        bool IsHidden(string name)
+        {
+            for (var current = derived; current is not null && !SymbolEqualityComparer.Default.Equals(current, declaringType); current = current.BaseType)
+                if (current.GetMembers(name).Any(static member => !member.IsOverride)) return true;
+            return false;
+        }
+    }
+
     public static int CountInstanceUses(SyntaxNode body, SemanticModel model) => body.DescendantNodesAndSelf()
         .Where(node => node is ThisExpressionSyntax || node is SimpleNameSyntax name && IsImplicitMember(name, model.GetSymbolInfo(name).Symbol))
         .Sum(static node => node.Ancestors().Any(static ancestor => ancestor is AnonymousFunctionExpressionSyntax) ? 2 : 1);

@@ -17,6 +17,7 @@ internal sealed partial class InliningResolver
             return RewriteExtensionProperty(node, property, node.Expression);
         if (member is IPropertySymbol { IsStatic: false } instanceProperty && CanInlineProperties && ComputedProperty.IsComputed(instanceProperty) &&
             TryInlineProperty(node, instanceProperty, VisitOnce(node.Expression).WithoutTrivia(),
+                node.Expression is ThisExpressionSyntax && _instanceType is not null ? _instanceType : model.GetTypeInfo(node.Expression).Type,
                 isSource: node.Expression is ThisExpressionSyntax || IsSourcePath(node.Expression)) is { } propertyBody)
             return propertyBody;
         if (member is IMethodSymbol method && RoslynCompatibility.IsExtensionType(method.ContainingType) &&

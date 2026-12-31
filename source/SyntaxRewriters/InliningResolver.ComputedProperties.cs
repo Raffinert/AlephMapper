@@ -19,13 +19,16 @@ internal sealed partial class InliningResolver
     /// <summary>The object whose property is being expanded. It replaces <c>this</c>.</summary>
     private ExpressionSyntax? _instance;
 
+    // The static type of that object, which can be derived from the type that declares the property.
+    private ITypeSymbol? _instanceType;
+
     public IReadOnlyList<(Location Location, IPropertySymbol Property)> OpaqueProperties => _context.OpaqueProperties;
 
     // The property of an adapted type with the same name can be stored.
     private bool CanInlineProperties => CurrentTarget == GenerationTarget.Expression && options.AdaptedSource is null;
 
     /// <summary>Returns the body of a calculated property, or null when the property stays as it is.</summary>
-    private ExpressionSyntax? TryInlineProperty(ExpressionSyntax node, IPropertySymbol property, ExpressionSyntax receiver, bool isSource)
+    private ExpressionSyntax? TryInlineProperty(ExpressionSyntax node, IPropertySymbol property, ExpressionSyntax receiver, ITypeSymbol? receiverType, bool isSource)
     {
         if (!CanInlineProperties || !ComputedProperty.IsComputed(property) ||
             // An IDE can show the source code of a referenced project, but the build cannot.
@@ -37,7 +40,13 @@ internal sealed partial class InliningResolver
             if (uses > 1 && (!NullConditionalAnalyzer.CanSafelyRepeat(receiver) ||
                              receiver.DescendantNodesAndSelf().Any(static part => part is InvocationExpressionSyntax)))
                 return null;
-            if (TryExpandBody(mapping, mapping.MethodSymbol, null, out var body, includeUntyped: true, instance: ParenthesizeCompositeExpression(receiver)))
+            if (ComputedProperty.NeedsDeclaringType(mapping.Body, mapping.SemanticModel, receiverType, property.ContainingType))
+            {
+                receiver = ParenthesizedExpression(CastExpression(ParseTypeName(TypeName(property.ContainingType)), ParenthesizedExpression(receiver)));
+                receiverType = property.ContainingType;
+            }
+            if (TryExpandBody(mapping, mapping.MethodSymbol, null, out var body, includeUntyped: true,
+                    instance: ParenthesizeCompositeExpression(receiver), instanceType: receiverType))
             {
                 body = node.Parent is AssignmentExpressionSyntax or ArgumentSyntax or ArrowExpressionClauseSyntax or ReturnStatementSyntax or
                     LambdaExpressionSyntax or EqualsValueClauseSyntax || body is IdentifierNameSyntax or MemberAccessExpressionSyntax or InvocationExpressionSyntax or ElementAccessExpressionSyntax or
@@ -54,7 +63,7 @@ internal sealed partial class InliningResolver
 
     private ExpressionSyntax RewriteInstanceMember(SimpleNameSyntax node, ISymbol member)
     {
-        if (member is IPropertySymbol property && TryInlineProperty(node, property, _instance!, isSource: true) is { } body)
+        if (member is IPropertySymbol property && TryInlineProperty(node, property, _instance!, _instanceType, isSource: true) is { } body)
             return body;
         ReportInaccessible(member);
         return MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, _instance!, node.WithoutTrivia()).WithTriviaFrom(node);
