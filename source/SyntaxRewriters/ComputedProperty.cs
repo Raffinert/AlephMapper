@@ -25,14 +25,25 @@ internal static class ComputedProperty
     /// <summary>Whether the body of the property can replace the property of any object with this static type.</summary>
     public static bool CanInline(IPropertySymbol property, SyntaxNode body, SemanticModel model)
     {
-        // A derived type can have another body.
-        if (property.IsVirtual || property is { IsOverride: true, IsSealed: false, ContainingType.IsSealed: false }) return false;
+        if (CanBeOverridden(property)) return false;
         for (var type = property.ContainingType; type is not null; type = type.ContainingType)
             if (type.IsGenericType) return false;
 
         // The object can only be replaced where the body reads its properties or passes it as a value.
         return !body.DescendantNodesAndSelf().Any(node => node is BaseExpressionSyntax ||
             node is SimpleNameSyntax name && model.GetSymbolInfo(name).Symbol is IMethodSymbol or IEventSymbol && IsMemberOfInstance(name, model));
+    }
+
+    /// <summary>Whether a derived type can have another body.</summary>
+    public static bool CanBeOverridden(IPropertySymbol property) =>
+        property.IsVirtual || property is { IsOverride: true, IsSealed: false, ContainingType.IsSealed: false };
+
+    /// <summary>Whether the name means another member in the derived type than in the type that declares it.</summary>
+    public static bool IsHidden(string name, INamedTypeSymbol derived, INamedTypeSymbol declaringType)
+    {
+        for (var current = derived; current is not null && !SymbolEqualityComparer.Default.Equals(current, declaringType); current = current.BaseType)
+            if (current.GetMembers(name).Any(static member => !member.IsOverride)) return true;
+        return false;
     }
 
     /// <summary>
@@ -50,16 +61,9 @@ internal static class ComputedProperty
         {
             ThisExpressionSyntax => !(node.Parent is MemberAccessExpressionSyntax access && model.GetSymbolInfo(access).Symbol is IPropertySymbol { IsStatic: false } or IFieldSymbol),
             SimpleNameSyntax name when IsMemberOfInstance(name, model) => IsHidden(
-                model.GetSymbolInfo(name).Symbol is { } member && replacements.TryGetValue(member, out var property) ? property.Name : name.Identifier.ValueText),
+                model.GetSymbolInfo(name).Symbol is { } member && replacements.TryGetValue(member, out var property) ? property.Name : name.Identifier.ValueText, derived, declaringType),
             _ => false
         });
-
-        bool IsHidden(string name)
-        {
-            for (var current = derived; current is not null && !SymbolEqualityComparer.Default.Equals(current, declaringType); current = current.BaseType)
-                if (current.GetMembers(name).Any(static member => !member.IsOverride)) return true;
-            return false;
-        }
     }
 
     public static int CountInstanceUses(SyntaxNode body, SemanticModel model) => body.DescendantNodesAndSelf()

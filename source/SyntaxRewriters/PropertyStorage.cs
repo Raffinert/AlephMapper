@@ -45,9 +45,15 @@ internal static class PropertyStorage
         {
             if (node is not IdentifierNameSyntax || node.Parent is MemberBindingExpressionSyntax or NameColonSyntax or NameEqualsSyntax ||
                 SimpleBlock.IsWritten(GetAccess(node))) return null;
-            if (replacements.ContainsKey(storage)) continue;
-            if (FindProperty(storage, type, model.Compilation, outputType) is not { } property) return null;
-            replacements.Add(storage, property);
+            if (!replacements.TryGetValue(storage, out var property))
+            {
+                if (FindProperty(storage, type, model.Compilation, outputType) is not { } found) return null;
+                replacements.Add(storage, property = found);
+            }
+
+            // The name of the property must not mean another member of the object whose field is read.
+            var receiver = GetAccess(node) is MemberAccessExpressionSyntax access ? model.GetTypeInfo(access.Expression).Type as INamedTypeSymbol : type;
+            if (receiver is null || ComputedProperty.IsHidden(property.Name, receiver, property.ContainingType)) return null;
         }
 
         return replacements.All(static pair => SymbolEqualityComparer.Default.Equals(GetType(pair.Key), pair.Value.Type)) ||
@@ -72,6 +78,8 @@ internal static class PropertyStorage
             foreach (var property in current.GetMembers().OfType<IPropertySymbol>())
             {
                 if (property is not { IsStatic: false, IsIndexer: false, ExplicitInterfaceImplementations.IsEmpty: true, GetMethod: { } getter } ||
+                    // A derived type can return another value.
+                    ComputedProperty.CanBeOverridden(property) ||
                     outputType is not null && !(compilation.IsSymbolAccessibleWithin(property, outputType) && compilation.IsSymbolAccessibleWithin(getter, outputType)) ||
                     GetDeclaration(property, compilation) is not { } syntax || !MentionsStorage(syntax, current) ||
                     !SymbolEqualityComparer.Default.Equals(GetReturnedStorage(syntax, current, GenerationScope.GetModel(compilation, syntax.SyntaxTree)), storage)) continue;

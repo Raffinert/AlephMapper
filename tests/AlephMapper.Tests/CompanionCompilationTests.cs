@@ -455,6 +455,39 @@ public class CompanionCompilationTests
     }
 
     [Test]
+    [Arguments("public class Node { private readonly List<int> _items = []; public virtual List<int> Items => _items; public int Size => _items.Count; }")]
+    [Arguments("public class Node : Root { public override List<int> Items => _items; public int Size => _items.Count; }")]
+    // The name of the property means another member.
+    [Arguments("public class Node : Store { public new List<int> Items { get; set; } = []; public int Size => _items.Count; }")]
+    [Arguments("public class Node : Store { private new int Items() => 1; public int Size => this._items.Count; }")]
+    [Arguments("public class Node : Store { public List<Leaf> Leaves { get; set; } = []; public int Size => Leaves.Sum(leaf => leaf._items.Count); } public class Leaf : Node { public new List<int> Items { get; set; } = []; }")]
+    public async Task Field_is_not_replaced_with_a_property_that_can_return_another_value(string source)
+    {
+        var (generated, diagnostics) = await GenerateNode(source);
+
+        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0029"]);
+        await Assert.That(generated).Contains("n.Size");
+    }
+
+    [Test]
+    [Arguments("public class Node : Root { public sealed override List<int> Items => _items; public int Size => _items.Count; }")]
+    [Arguments("public sealed class Node : Root { public override List<int> Items => _items; public int Size => _items.Count; }")]
+    [Arguments("public class Node { private readonly List<int> _items = []; public virtual List<int> All => _items; public List<int> Items => _items; public int Size => _items.Count; }")]
+    public async Task Field_is_replaced_with_a_property_that_cannot_be_overridden(string source)
+    {
+        var (generated, diagnostics) = await GenerateNode(source);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("n.Items.Count");
+    }
+
+    private static Task<(string Generated, Diagnostic[] Diagnostics)> GenerateNode(string source) => Generate(source + """
+        public abstract class Root { protected readonly List<int> _items = []; public int Id { get; set; } public abstract List<int> Items { get; } }
+        public class Store { protected internal readonly List<int> _items = []; public int Id { get; set; } public List<int> Items => _items; }
+        public static partial class M { [Projectable] public static int Map(Node n) => n.Size; }
+        """);
+
+    [Test]
     public async Task Field_is_not_replaced_with_a_member_that_hides_its_property()
     {
         var (generated, diagnostics) = await Generate(Catalog + """
