@@ -2,6 +2,8 @@
 
 # AlephMapper
 
+![AlephMapper icon](https://raw.githubusercontent.com/Raffinert/AlephMapper/main/assets/alephmapper-icon.png)
+
 **Write a mapping once as ordinary C#. Use it in memory, as an EF Core projection, or to update an existing object.**
 
 AlephMapper is a compile-time C# source generator. It turns your handwritten, expression-bodied mapping methods into reusable `Expression<Func<...>>` factories, update-in-place overloads, and explicitly requested mappings for compatible types. Nested mapping and helper calls can be inlined into generated expressions—without a runtime mapping configuration or a second implementation to maintain.
@@ -286,7 +288,7 @@ Compared with each project's public documentation in December 2026. Corrections 
 
 ## Why "Aleph"?
 
-In Jorge Luis Borges's story *The Aleph*, the Aleph is a single point that contains all other points. Here, that point is your mapping method: the in-memory mapping, the EF Core projection, and the update of an existing object all come from it.
+In Jorge Luis Borges's story *The Aleph*, the Aleph is a single point that contains all other points. Here, that point is your mapping method: the in-memory mapping, the EF Core projection, and the update of an existing object all come from it. The logo represents that idea with ribbons converging on a single luminous point.
 
 ## AI agent skill
 

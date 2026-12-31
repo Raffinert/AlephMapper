@@ -11,7 +11,7 @@ The package carries separate Roslyn 4.8 and 5.0 analyzer assets. The repository'
 1. Choose the release version and update `source/Analyzer.Shared.props`, current install examples, skill guidance, and generated snapshots as needed. Keep historical release notes versioned to their original releases.
 2. Write release notes describing user-facing API and diagnostic changes. Review generated member signatures and diagnostic IDs for compatibility.
 3. Run the contributor guide's restore, Release build, full test suite, sample, documentation fixture, and link check.
-4. Pack into a fresh isolated directory and run `python scripts/verify_roslyn_compatibility.py --package-dir <directory>`. Verify the package contains both analyzer bands and a README, and inspect its `.nuspec` repository/version metadata.
+4. Pack into a fresh isolated directory and run `python scripts/verify_roslyn_compatibility.py --package-dir <directory>`. Verify the package contains both analyzer bands, the README, and the embedded 128 × 128 PNG icon, and inspect its `.nuspec` repository/version metadata.
 5. Review symbol/PDB and Source Link evidence for the exact artifact. Do not infer source provenance from a project property alone.
 6. Review the CI artifact and package-consumption smoke result. Obtain maintainer approval for publication using the repository's actual release process; publication is a separate action.
 

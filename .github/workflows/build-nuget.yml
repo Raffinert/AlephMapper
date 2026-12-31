@@ -64,7 +64,7 @@ jobs:
       - name: Pack NuGet package
         run: dotnet pack source/AlephMapper.csproj --configuration Release --no-restore -p:BuildNumber=${{ github.run_number }} --output artifacts/nuget
 
-      - name: Verify packaged README
+      - name: Verify packaged README and icon
         run: python scripts/verify_docs.py --package-dir artifacts/nuget
 
       - name: Verify Roslyn compiler compatibility
