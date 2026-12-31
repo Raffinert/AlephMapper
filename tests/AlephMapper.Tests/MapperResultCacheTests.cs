@@ -37,6 +37,13 @@ public class MapperResultCacheTests
             """,
         ["Limits.cs"] = "public static class Limits { public const int Kind = 1; }",
         ["Unrelated.cs"] = "public class Unrelated { public int Get() { return 1; } }",
+        ["Boxes.cs"] = """
+            using AlephMapper;
+            public static partial class Boxes { [Projectable] public static int Count(Box b) => b.Size; }
+            """,
+        ["Box.cs"] = "public partial class Box : Container { public int Size => _items.Length; }",
+        ["Box.Items.cs"] = "public partial class Box { public int[] Items => _items; public int[] Copy => (int[])_items.Clone(); }",
+        ["Container.cs"] = "public class Container { protected int[] _items = []; public int[] Old => new int[0]; }",
         ["Outer.cs"] = "public class Outer { public class Source { public int A { get; set; } } }",
         ["Orders.cs"] = """
             using AlephMapper;
@@ -62,6 +69,10 @@ public class MapperResultCacheTests
     [Arguments("Source.cs", "Price + 1", "Price + 2")]
     [Arguments("Source.cs", "public int Total => Price + 1;", "public int Total { get; set; }")]
     [Arguments("Mapper.cs", "s.Total", "s.Price")]
+    [Arguments("Box.Items.cs", "Items => _items", "Items => new int[0]")]
+    [Arguments("Box.Items.cs", "(int[])_items.Clone()", "_items")]
+    [Arguments("Box.Items.cs", "int[] Items", "int[] Values")]
+    [Arguments("Container.cs", "new int[0]", "_items")]
     [Arguments("AddressExtensions.cs", "=> order.Place", "=> order.Place ?? new Address()")]
     [Arguments("Sums.cs", "public class Sums {", "public class Sums { [AlephMapper.Projectable] public static int Other(int x) => x;")]
     public async Task Edit_that_a_mapper_depends_on_changes_its_code(string file, string before, string after)
@@ -175,7 +186,7 @@ public class MapperResultCacheTests
     {
         // The generator also sees its attributes, which are added before the mappers are generated.
         compilation = compilation.AddSyntaxTrees(driver.GetRunResult().GeneratedTrees.Where(tree =>
-            !tree.ToString().Contains("partial class M") && !tree.ToString().Contains("partial class Orders")));
+            !tree.ToString().Contains("partial class M") && !tree.ToString().Contains("partial class Orders") && !tree.ToString().Contains("partial class Boxes")));
         var method = compilation.SyntaxTrees.Single(tree => tree.FilePath == "Mapper.cs").GetRoot().DescendantNodes()
             .OfType<MethodDeclarationSyntax>().Single();
         return MapperResultCache.Find(compilation, method, MapperAttributeKind.Projectable) is not null;

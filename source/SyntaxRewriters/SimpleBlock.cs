@@ -52,14 +52,17 @@ internal static class SimpleBlock
             !IsChanged(variable.Identifier.ValueText, body));
 
     private static bool IsChanged(string variable, BlockSyntax body) => body.DescendantNodes().OfType<IdentifierNameSyntax>().Any(name =>
-        name.Identifier.ValueText == variable && name.Parent switch
-        {
-            AssignmentExpressionSyntax assignment => assignment.Left == name && assignment.Parent is not InitializerExpressionSyntax,
-            ArgumentSyntax argument => !argument.RefKindKeyword.IsKind(SyntaxKind.None),
-            RefExpressionSyntax => true,
-            PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax =>
-                name.Parent.Kind() is SyntaxKind.PreIncrementExpression or SyntaxKind.PreDecrementExpression or
-                    SyntaxKind.PostIncrementExpression or SyntaxKind.PostDecrementExpression or SyntaxKind.AddressOfExpression,
-            _ => false
-        });
+        name.Identifier.ValueText == variable && IsWritten(name));
+
+    /// <summary>Whether the code around the variable or field changes it, or can change it through a reference.</summary>
+    public static bool IsWritten(ExpressionSyntax target) => target.Parent switch
+    {
+        AssignmentExpressionSyntax assignment => assignment.Left == target && assignment.Parent is not InitializerExpressionSyntax,
+        ArgumentSyntax argument => !argument.RefKindKeyword.IsKind(SyntaxKind.None),
+        RefExpressionSyntax => true,
+        PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax =>
+            target.Parent.Kind() is SyntaxKind.PreIncrementExpression or SyntaxKind.PreDecrementExpression or
+                SyntaxKind.PostIncrementExpression or SyntaxKind.PostDecrementExpression or SyntaxKind.AddressOfExpression,
+        _ => false
+    };
 }

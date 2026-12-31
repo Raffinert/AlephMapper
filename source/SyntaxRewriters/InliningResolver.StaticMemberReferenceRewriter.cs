@@ -13,9 +13,11 @@ internal sealed partial class InliningResolver
     public override SyntaxNode? VisitMemberAccessExpression(MemberAccessExpressionSyntax node)
     {
         var member = CanQuerySemanticModel(node) ? model.GetSymbolInfo(node).Symbol : null;
+        if (member is not null && _storageReplacements is not null && _storageReplacements.TryGetValue(member, out var replacement))
+            return ReadProperty((ExpressionSyntax)Visit(node.Expression)!, replacement).WithTriviaFrom(node);
         if (member is IPropertySymbol property && RoslynCompatibility.IsExtensionType(property.ContainingType))
             return RewriteExtensionProperty(node, property, node.Expression);
-        if (member is IPropertySymbol { IsStatic: false } instanceProperty && CanInlineProperties && ComputedProperty.IsComputed(instanceProperty) &&
+        if (member is IPropertySymbol { IsStatic: false } instanceProperty && CanInlineProperties && ComputedProperty.IsComputed(instanceProperty, model.Compilation) &&
             TryInlineProperty(node, instanceProperty, VisitOnce(node.Expression).WithoutTrivia(),
                 node.Expression is ThisExpressionSyntax && _instanceType is not null ? _instanceType : model.GetTypeInfo(node.Expression).Type,
                 isSource: node.Expression is ThisExpressionSyntax || IsSourcePath(node.Expression)) is { } propertyBody)
