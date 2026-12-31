@@ -461,6 +461,12 @@ public class CompanionCompilationTests
     [Arguments("public class Node : Store { public new List<int> Items { get; set; } = []; public int Size => _items.Count; }")]
     [Arguments("public class Node : Store { private new int Items() => 1; public int Size => this._items.Count; }")]
     [Arguments("public class Node : Store { public List<Leaf> Leaves { get; set; } = []; public int Size => Leaves.Sum(leaf => leaf._items.Count); } public class Leaf : Node { public new List<int> Items { get; set; } = []; }")]
+    // The property returns a new object each time, and fails when the field is null.
+    [Arguments("public class Node { private readonly List<int> _items = []; public int Id { get; set; } public IReadOnlyList<int> Items => _items.AsReadOnly(); public int Size => ReferenceEquals(_items, _items) ? 1 : 0; }")]
+    [Arguments("public class Node { private readonly List<int> _items = []; public int Id { get; set; } public IReadOnlyList<int> Items => _items.AsReadOnly(); public int Size => _items == null ? 0 : 1; }")]
+    [Arguments("public class Node { private readonly List<int> _items = []; public int Id { get; set; } public IReadOnlyList<int> Items => _items.AsReadOnly(); public int Size => (_items?.Count) ?? 0; }")]
+    [Arguments("public class Node { private readonly List<int> _items = []; public int Id { get; set; } public IReadOnlyList<int> Items => _items.AsReadOnly(); public int Size => _items.Equals(null) ? 1 : 0; }")]
+    [Arguments("public static class Views { public static IReadOnlyList<int> AsReadOnly(this HashSet<int> items) => []; } public class Node { private readonly HashSet<int> _items = []; public int Id { get; set; } public IReadOnlyList<int> Items => _items.AsReadOnly(); public int Size => _items.Count; }")]
     public async Task Field_is_not_replaced_with_a_property_that_can_return_another_value(string source)
     {
         var (generated, diagnostics) = await GenerateNode(source);
@@ -473,7 +479,9 @@ public class CompanionCompilationTests
     [Arguments("public class Node : Root { public sealed override List<int> Items => _items; public int Size => _items.Count; }")]
     [Arguments("public sealed class Node : Root { public override List<int> Items => _items; public int Size => _items.Count; }")]
     [Arguments("public class Node { private readonly List<int> _items = []; public virtual List<int> All => _items; public List<int> Items => _items; public int Size => _items.Count; }")]
-    public async Task Field_is_replaced_with_a_property_that_cannot_be_overridden(string source)
+    [Arguments("public class Node { private readonly List<int> _items = []; public int Id { get; set; } public IReadOnlyList<int> Items => _items.AsReadOnly(); public int Size => _items.Count; }")]
+    [Arguments("public class Node { private readonly List<int> _items = []; public int Id { get; set; } public IReadOnlyList<int> Items => _items.AsReadOnly(); public int Size => Items.Count(item => _items.Contains(item)) + _items[0] + this._items.Count; }")]
+    public async Task Field_is_replaced_with_a_property_that_returns_its_value(string source)
     {
         var (generated, diagnostics) = await GenerateNode(source);
 

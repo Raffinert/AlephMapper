@@ -54,6 +54,7 @@ internal static class PropertyStorage
             // The name of the property must not mean another member of the object whose field is read.
             var receiver = GetAccess(node) is MemberAccessExpressionSyntax access ? model.GetTypeInfo(access.Expression).Type as INamedTypeSymbol : type;
             if (receiver is null || ComputedProperty.IsHidden(property.Name, receiver, property.ContainingType)) return null;
+            if (ReturnsView(property, model.Compilation) && !ReadsContent(node, model)) return null;
         }
 
         return replacements.All(static pair => SymbolEqualityComparer.Default.Equals(GetType(pair.Key), pair.Value.Type)) ||
@@ -102,20 +103,36 @@ internal static class PropertyStorage
     private static ISymbol? GetReturnedStorage(PropertyDeclarationSyntax syntax, INamedTypeSymbol type, SemanticModel model)
     {
         var body = Unwrap(MappingAnalysisFactory.ExtractBody(syntax));
-        if (body is InvocationExpressionSyntax { ArgumentList.Arguments.Count: 0, Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "AsReadOnly" } view })
+        if (body is InvocationExpressionSyntax { ArgumentList.Arguments.Count: 0, Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "AsReadOnly" } view } &&
+            // 'List.AsReadOnly' or an extension method in 'CollectionExtensions'.
+            model.GetSymbolInfo(view).Symbol?.ContainingNamespace.ToDisplayString() == "System.Collections.Generic")
             body = Unwrap(view.Expression);
         if (body is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } access) body = access.Name;
         return body is SimpleNameSyntax || IsFieldKeyword(body) ? GetStorage(body!, type, model) : null;
+    }
 
-        static SyntaxNode? Unwrap(SyntaxNode? node)
+    private static SyntaxNode? Unwrap(SyntaxNode? node)
+    {
+        while (true)
         {
-            while (true)
-            {
-                if (node is ParenthesizedExpressionSyntax parenthesized) node = parenthesized.Expression;
-                else if (node is PostfixUnaryExpressionSyntax postfix && postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression)) node = postfix.Operand;
-                else return node;
-            }
+            if (node is ParenthesizedExpressionSyntax parenthesized) node = parenthesized.Expression;
+            else if (node is PostfixUnaryExpressionSyntax postfix && postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression)) node = postfix.Operand;
+            else return node;
         }
+    }
+
+    /// <summary>Whether a property that returns a field creates a new object for it. This fails when the field is null.</summary>
+    private static bool ReturnsView(IPropertySymbol property, Compilation compilation) =>
+        GetDeclaration(property, compilation) is { } syntax && Unwrap(MappingAnalysisFactory.ExtractBody(syntax)) is InvocationExpressionSyntax;
+
+    /// <summary>Whether the code only reads the items of a collection, as <c>_items.Count</c> does, but does not compare or pass the collection.</summary>
+    private static bool ReadsContent(ExpressionSyntax node, SemanticModel model)
+    {
+        var collection = GetAccess(node);
+        if (collection.Parent is ElementAccessExpressionSyntax element) return element.Expression == collection;
+        return collection.Parent is MemberAccessExpressionSyntax access && access.Expression == collection &&
+               model.GetSymbolInfo(access).Symbol is { ContainingType: { SpecialType: not SpecialType.System_Object } type } member &&
+               (member is not IMethodSymbol { ReducedFrom: not null } || type.ToDisplayString() == "System.Linq.Enumerable");
     }
 
     private static IEnumerable<(ExpressionSyntax Node, ISymbol Storage)> FindReads(SyntaxNode body, INamedTypeSymbol type, SemanticModel model)
