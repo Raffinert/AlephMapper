@@ -174,7 +174,7 @@ internal static class MapperSourceOutput
         }
         if (method.AssociatedSymbol is IPropertySymbol property)
         {
-            return ComputedProperty.IsComputed(property) &&
+            return ComputedProperty.IsComputed(property, compilation) &&
                    property.DeclaringSyntaxReferences[0].ReadSyntax(cancellationToken) is PropertyDeclarationSyntax declaration
                 ? MappingAnalysisFactory.CreateProperty(GenerationScope.GetModel(compilation, declaration.SyntaxTree), declaration, property)
                 : null;

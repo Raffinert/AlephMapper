@@ -15,7 +15,7 @@ internal sealed partial class InliningResolver
     private bool TryExpandBody(MappingAnalysis mapping, IMethodSymbol invoked,
         IReadOnlyDictionary<IParameterSymbol, ExpressionSyntax>? substitutions,
         out ExpressionSyntax body, bool includeUntyped = false, bool extensionExpansion = false, ExpressionSyntax? instance = null,
-        ITypeSymbol? instanceType = null)
+        ITypeSymbol? instanceType = null, IReadOnlyDictionary<ISymbol, IPropertySymbol>? storageReplacements = null)
     {
         var method = SymbolHelpers.Normalize(mapping.MethodSymbol);
         body = mapping.Body as ExpressionSyntax ?? LiteralExpression(Microsoft.CodeAnalysis.CSharp.SyntaxKind.DefaultLiteralExpression);
@@ -38,7 +38,8 @@ internal sealed partial class InliningResolver
             {
                 _extensionExpansion = _extensionExpansion || extensionExpansion,
                 _instance = instance,
-                _instanceType = instanceType
+                _instanceType = instanceType,
+                _storageReplacements = storageReplacements
             };
             child.ReserveLocalNames(mapping.Body);
             body = child.PreserveReturnConversion(mapping, child.VisitBody(mapping), includeUntyped);

@@ -288,6 +288,184 @@ public class CompanionCompilationTests
         await Assert.That(generated).Contains(assignment);
     }
 
+    private const string Catalog = """
+        public class Photo { public int Id { get; set; } public string? Url { get; set; } public bool IsThumbnail { get; set; } }
+        public class Price { public decimal Amount { get; set; } public string Currency { get; set; } = ""; }
+        public class Entity { protected readonly List<string> _notes = []; public IReadOnlyList<string> Notes => _notes; }
+        public class CatalogItem(string code, string origin) : Entity
+        {
+            private readonly List<Photo> _photos = [];
+            private readonly List<Photo> _shared = [];
+            private readonly List<Photo> _twice = [];
+            private readonly List<Photo> _wrapped = [];
+            private readonly List<Photo> _drafts = [];
+            private readonly List<string> _labels = [];
+            private readonly Lazy<decimal> _weight = new(() => 1);
+            private string? _name;
+            private string? _alias;
+            private string? _cache;
+            private string? _summary;
+            private string? _loaded;
+            private string? _key;
+            private decimal? _total;
+            private int _state;
+            private Price _cost = new();
+            public int Id { get; set; }
+            public CatalogItem? Parent { get; set; }
+            public List<CatalogItem> Parts { get; set; } = [];
+
+            public IReadOnlyList<Photo> Photos => _photos;
+            public IReadOnlyCollection<Photo> Shared { get { return this._shared; } }
+            public IReadOnlyList<Photo> Twice => _twice;
+            public IEnumerable<Photo> TwiceAgain => _twice;
+            public IReadOnlyCollection<Photo> Wrapped => _wrapped.AsReadOnly();
+            internal IReadOnlyList<Photo> Drafts { get => _drafts; }
+            private IReadOnlyList<Photo> OtherDrafts => _drafts;
+            public string? Title => _alias;
+            public string Cache { get => _cache!; }
+
+            public string? ThumbnailUrl => _photos.FirstOrDefault(photo => photo.IsThumbnail)?.Url;
+            public int PhotoCount { get { return this._photos.Count; } }
+            public string? FirstUrl { get { if (_photos.Count == 0) return null; var first = _photos[0]; return first.Url; } }
+            public bool HasShared => _shared.Any(photo => _photos.Contains(photo));
+            public int WrappedCount => _wrapped.Count();
+            public int DraftCount => _drafts.Count;
+            public int NoteCount => _notes.Count;
+            public string Upper => (_alias ?? "").ToUpper();
+            public int PartPhotos => Parts.Sum(part => part._photos.Count) + Parent!._photos.Count;
+            public int PhotosAndParts => PhotoCount + Parts.Count;
+            public string FieldName => nameof(_photos) + Id;
+
+            public int TwiceCount => _twice.Count;
+            public int BothCount => _twice.Count + _photos.Count;
+            public bool HasPhotos => _photos is { Count: > 0 };
+            public int SharedSize => Photograph.Size(_shared);
+            public int PhotoSize => Photograph.Size(_photos.Where(photo => photo.IsThumbnail));
+            public bool StartsWithPhoto => _shared is [_, ..];
+            public int AliasLength => _alias == null ? 0 : _alias.Length;
+            public Photo? Last => ((IEnumerable<Photo>)_photos).LastOrDefault();
+            public Photo? Found => _photos.Find(photo => photo.IsThumbnail);
+            public int LabelCount => _labels.Count;
+            public bool IsActive => _state == 1;
+            public string Cached => _cache ??= Id.ToString();
+            public int? ParentPhotos => Parent?._photos.Count;
+
+            public string Name => _name ?? "";
+            public IReadOnlyCollection<string> Labels => _labels.Where(label => label != "").ToList();
+            public string Key => _key ??= Guid.NewGuid().ToString();
+            public string? Loaded => Load(this, ref _loaded);
+            public decimal Total => _total ??= Parts.Sum(part => part.Id);
+            public string Summary { get { if (_summary == null) _summary = Compute(); return _summary; } }
+            public decimal Weight => _weight.Value;
+            public decimal Cost => _cost.Amount;
+
+            public string Slot { get => field ?? ""; }
+            public string LazySlot => field ??= Id.ToString();
+            public string? Plain { get; } = "";
+
+            public string Code => code;
+            public string UpperCode => code.ToUpper();
+            public string UpperOrigin => origin.ToUpper();
+
+            private string Compute() => "";
+            private static string? Load(object item, ref string? value) => value;
+        }
+        public static class Photograph
+        {
+            public static int Size(List<Photo> photos) => photos.Count;
+            public static int Size(IEnumerable<Photo> photos) => photos.Count() + 1;
+        }
+        public class ItemDto { public object? Value { get; set; } }
+
+        """;
+
+    private static Task<(string Generated, Diagnostic[] Diagnostics)> GenerateItem(string property) => Generate(Catalog +
+        "public static partial class M { [Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite)] public static ItemDto Map(CatalogItem i) => new() { Value = i." + property + " }; }");
+
+    [Test]
+    [Arguments("ThumbnailUrl", "i.Photos.FirstOrDefault(photo => photo.IsThumbnail)")]
+    [Arguments("PhotoCount", "Value = i.Photos.Count")]
+    [Arguments("FirstUrl", "i.Photos[0].Url")]
+    [Arguments("HasShared", "i.Shared.Any(photo => i.Photos.Contains(photo))")]
+    [Arguments("WrappedCount", "i.Wrapped.Count()")]
+    [Arguments("DraftCount", "i.Drafts.Count")]
+    [Arguments("NoteCount", "i.Notes.Count")]
+    [Arguments("Upper", "(i.Title ?? \"\").ToUpper()")]
+    [Arguments("PartPhotos", "i.Parts.Sum(part => part.Photos.Count) + i.Parent!.Photos.Count")]
+    [Arguments("PhotosAndParts", "i.Photos.Count + i.Parts.Count")]
+    [Arguments("FieldName", "\"_photos\" + i.Id")]
+    [Arguments("HasPhotos", "i.Photos.@Count > 0")]
+    [Arguments("PhotoSize", "Count() + 1")]
+    [Arguments("AliasLength", "i.Title == null ? 0 : i.Title.Length")]
+    [Arguments("Last", "((global::System.Collections.Generic.IEnumerable<global::Photo>)i.Photos).LastOrDefault()")]
+    [Arguments("UpperCode", "i.Code.ToUpper()")]
+    public async Task Calculated_property_reads_the_property_that_returns_its_field(string property, string expected)
+    {
+        var (generated, diagnostics) = await GenerateItem(property);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains(expected);
+        await Assert.That(generated).DoesNotContain("i." + property + " ");
+    }
+
+    [Test]
+    [Arguments("TwiceCount")] // Two properties return the field.
+    [Arguments("Found")] // The type of the property has no such method.
+    [Arguments("SharedSize")] // Another overload accepts the property.
+    [Arguments("StartsWithPhoto")]
+    [Arguments("BothCount")]
+    [Arguments("LabelCount")] // No property returns the field.
+    [Arguments("IsActive")]
+    [Arguments("ParentPhotos")]
+    [Arguments("Cached")] // The field belongs to another property.
+    [Arguments("Total")] // The field is a cache of a value that is calculated from other members.
+    [Arguments("Summary")]
+    [Arguments("LazySlot")]
+    [Arguments("Weight")] // The field has the name of the property, but it cannot store its value.
+    [Arguments("Cost")]
+    [Arguments("UpperOrigin")]
+    public async Task Calculated_property_whose_field_has_no_property_reports_AM0029(string property)
+    {
+        var (generated, diagnostics) = await GenerateItem(property);
+
+        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0029"]);
+        await Assert.That(diagnostics.Single().GetMessage()).Contains("'CatalogItem." + property + "'");
+        await Assert.That(generated).Contains("Value = i." + property);
+    }
+
+    [Test]
+    [Arguments("Photos")] // The whole body is a field.
+    [Arguments("Shared")]
+    [Arguments("Wrapped")]
+    [Arguments("Title")]
+    [Arguments("Cache")]
+    [Arguments("Code")]
+    [Arguments("Name")] // The field has the name of the property.
+    [Arguments("Labels")]
+    [Arguments("Key")]
+    [Arguments("Loaded")]
+    [Arguments("Slot")]
+    [Arguments("Plain")]
+    public async Task Stored_property_is_not_changed(string property)
+    {
+        var (generated, diagnostics) = await GenerateItem(property);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("Value = i." + property);
+    }
+
+    [Test]
+    public async Task Field_is_not_replaced_with_a_member_that_hides_its_property()
+    {
+        var (generated, diagnostics) = await Generate(Catalog + """
+            public class SpecialItem() : CatalogItem("", "") { public new string Photos { get; set; } = ""; }
+            public static partial class M { [Projectable] public static ItemDto Map(SpecialItem i) => new() { Value = i.PhotoCount }; }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("((global::CatalogItem)(i)).Photos.Count");
+    }
+
     [Test]
     public async Task Calculated_property_of_an_adapted_type_is_not_replaced()
     {

@@ -9,7 +9,11 @@ public class Source
 }
 public class OtherSource { public string Name { get; set; } = ""; public int Number { get; set; } }
 public class Destination { public string Name { get; set; } = ""; public int Number { get; set; } }
-public class Shape { public int Width { get; set; } public int? Height { get; set; } public int Area => Width * (Height ?? 0); }
+public class Shape { public int Width { get; set; } public int? Height { get; set; } public int Area => Width * (Height ?? 0);
+    private readonly List<string> _tags = ["a", "b", "ab"];
+    public IReadOnlyList<string> Tags => _tags;
+    public int TagCount { get { var count = _tags.Count; return count - _tags.Count(tag => tag.Length > 1); } }
+}
 public class OtherDestination { public string Name { get; set; } = ""; public int Number { get; set; } }
 public class Lookup { public int Key { get; set; } public Lookup? Next { get; set; } public Dictionary<int, string> Names { get; set; } = []; }
 public class Animal { public int Score { get; set; } }
@@ -69,6 +73,7 @@ public static partial class Mapper
     [Projectable] public static int ClassicExtension(this int n) => n * 3;
     [Projectable] public static int ThroughClassic(Source value) => value.Number.ClassicExtension();
     [Projectable] public static int CalculatedProperty(Shape value) => value.Area + 1;
+    [Projectable] public static int CalculatedFromField(Shape value) => value.TagCount;
     [Projectable] public static int Block(Shape value)
     {
         if (value.Width < 0) throw new ArgumentException("Width");
@@ -164,6 +169,8 @@ public static class Program
         {
             Equal(Mapper.CalculatedPropertyExpression().Compile()(shape), Mapper.CalculatedProperty(shape));
             Equal(Mapper.BlockExpression().Compile()(shape), Mapper.Block(shape));
+            Equal(Mapper.CalculatedFromFieldExpression().Compile()(shape), Mapper.CalculatedFromField(shape));
+            Equal(Mapper.CalculatedFromFieldExpression().ToString().Contains("TagCount"), false);
         }
         try
         {

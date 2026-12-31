@@ -143,7 +143,7 @@ internal static class NullConditionalAnalyzer
             model.GetSymbolInfo(expression).Symbol is (IPropertySymbol or IFieldSymbol) and { ContainingType: { } type } member &&
             !RoslynCompatibility.IsExtensionType(type) &&
             !IsHasValue(member) &&
-            !(member is IPropertySymbol property && ComputedProperty.IsComputed(property)) &&
+            !(member is IPropertySymbol property && ComputedProperty.IsComputed(property, model.Compilation)) &&
             (type.SpecialType == SpecialType.System_String ||
              !type.AllInterfaces.Any(static @interface => @interface.SpecialType == SpecialType.System_Collections_IEnumerable));
     }
