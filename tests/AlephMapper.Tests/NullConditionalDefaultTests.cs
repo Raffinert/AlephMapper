@@ -15,7 +15,7 @@ public class NullConditionalDefaultTests
         public class Country { public string? Name { get; set; } public int Code { get; set; } }
         public class Address { public string? City { get; set; } public int Number { get; set; } public Country? Country { get; set; } public List<Address> Nearby { get; set; } = new(); public int GetNumber() => Number; public System.DateTime? Built { get; set; } }
         public class Person { public System.DateTime? Born { get; set; } public Address? Address { get; set; } public List<Address> Others { get; set; } = new(); public Address? GetAddress() { return Address; } public List<Address> GetOthers() { return Others; } }
-        public class External { public static System.Func<Address, bool> Filter = a => true; public static bool IsGood(Address address) { return true; } public static string Prefix() { return "K"; } }
+        public class External { public static System.Func<Address, bool> Filter = a => true; public static bool IsGood(Address address) { var good = true; System.GC.KeepAlive(good); return good; } public static string Prefix() { return "K"; } }
         public class WideAddress { public long? Number { get; set; } }
         public class WidePerson { public WideAddress? Address { get; set; } }
         public class Employee { public Address? Address { get; set; } public List<Address> Others { get; set; } = new(); }
@@ -332,7 +332,7 @@ public class NullConditionalDefaultTests
         var (generated, diagnostics) = await Generate($$"""
             public class Page : IEnumerable<int>
             {
-                public int Count => 100;
+                public int Count { get; } = 100;
                 public IEnumerator<int> GetEnumerator() => new List<int>().GetEnumerator();
                 System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
             }
@@ -456,7 +456,7 @@ public class NullConditionalDefaultTests
         var (generated, diagnostics) = await Generate("""
             public class Page : IEnumerable<int>
             {
-                public int Count => 100;
+                public int Count { get; } = 100;
                 public IEnumerator<int> GetEnumerator() => new List<int>().GetEnumerator();
                 System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
             }

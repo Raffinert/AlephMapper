@@ -21,7 +21,7 @@ internal static class UpdatableMemberEmitter
 
         var inliner = new InliningResolver(mapping.SemanticModel, context.MappingsByMethod,
             new InliningOptions(GenerationTarget.Update, NullConditionalRewrite.None, mapping.ReturnType, details.NullablePolicy));
-        var inlinedBody = inliner.Visit(mapping.BodyExpression)!.WithoutTrivia();
+        var inlinedBody = inliner.VisitBody(mapping).WithoutTrivia();
         context.AddInlinedCode(mapping, inliner);
         if (inliner.CircularReferences.Any())
         {
@@ -32,9 +32,9 @@ internal static class UpdatableMemberEmitter
             return;
         }
 
-        if (CompanionDiagnostics.FindInaccessibleMember(inliner, mapping) is { } inaccessible)
+        if (CompanionDiagnostics.FindBodyProblem(inliner, mapping) is { } bodyProblem)
         {
-            context.ReportDiagnostic(inaccessible);
+            context.ReportDiagnostic(bodyProblem);
             return;
         }
 
@@ -48,6 +48,15 @@ internal static class UpdatableMemberEmitter
             return;
         }
 
+        // A name on the class applies to all mappings, but a name on the method must be one of its members.
+        if (MappingAnalysisFactory.GetIgnoredMembers(mapping.MemberSymbol)?.FirstOrDefault(name => !mapping.Body.DescendantNodes()
+                .OfType<AssignmentExpressionSyntax>().Any(assignment => assignment.Left is IdentifierNameSyntax member && member.Identifier.ValueText == name)) is { } unknown)
+        {
+            context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.UpdatableNotUpdatableInPlace,
+                mapping.MethodSymbol.Locations.FirstOrDefault(), mapping.MethodSymbol.Name, $"the mapping does not set the ignored member '{unknown}'"));
+            return;
+        }
+
         var lines = new List<string>();
         var updateBody = SyntaxFactory.ArrowExpressionClause((ExpressionSyntax)inlinedBody);
         if (!EmitHelpers.TryBuildUpdateAssignmentsWithInlining(
@@ -55,8 +64,9 @@ internal static class UpdatableMemberEmitter
                 "dest",
                 mapping.ReturnType,
                 mapping.ParamType,
-                mapping.Parameters.Select(parameter => parameter.Name).ToArray(),
+                details.ParameterNames,
                 mapping.CollectionPolicy,
+                mapping.IgnoredMembers,
                 details.NullablePolicy,
                 lines,
                 out var failureReason))
@@ -86,14 +96,14 @@ internal static class UpdatableMemberEmitter
             members.AppendLine("    /// <summary>");
             members.AppendLine($"    /// This is an auto-generated update method for <see cref=\"{details.DocumentationReference}\"/>.");
             members.AppendLine("    /// </summary>");
-            members.AppendLine($"    /// <param name=\"{details.SourceName}\">The source object to map values from. If null, no updates are performed.</param>");
+            members.AppendLine($"    /// <param name=\"{mapping.Parameters[0].Name}\">The source object to map values from. If null, no updates are performed.</param>");
             foreach (var parameter in mapping.Parameters.Skip(1))
             {
                 members.AppendLine($"    /// <param name=\"{parameter.Name}\"/>");
             }
             members.AppendLine("    /// <param name=\"dest\">The destination object to update. If null, the new instance is created.</param>");
             members.AppendLine("    /// <returns>The updated destination object for method chaining, or the new destination instance if either parameter is null.</returns>");
-            members.AppendLine("    " + details.AccessModifier + " static " + details.DestinationTypeName + " " + mapping.Name + details.MethodTypeParameterList + "(" + details.MethodParameterListWithNames + ", " + details.DestinationTypeName + " dest)");
+            members.AppendLine("    " + details.AccessModifier + " static " + details.DestinationTypeName + " " + details.MethodName + details.MethodTypeParameterList + "(" + details.MethodParameterListWithNames + ", " + details.DestinationTypeName + " dest)");
             foreach (var constraintClause in details.MethodConstraintClauses)
             {
                 members.AppendLine("        " + constraintClause);

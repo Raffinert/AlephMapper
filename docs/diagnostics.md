@@ -60,11 +60,11 @@ These are the diagnostic IDs declared by the current generator in [`DiagnosticDe
 
 ## AM0015
 
-**Generated adapted method fails Roslyn rebinding · Error.** After substitution, the proposed member fails compilation validation, for example when the adapted destination lacks the constructor used by `new Destination(value)`. For a constructor mismatch, the diagnostic points at the original `new ...` expression and names the adapted destination and rejected construction. Add a compatible constructor such as `EmployeeDto(string value)`, choose a compatible pair, or write an explicit mapping. The adaptation is omitted; report a minimal reproducer if the pair should be supported.
+**Generated adapted method fails Roslyn rebinding · Error.** After substitution, the proposed member fails compilation validation, for example when the adapted destination lacks the constructor used by `new Destination(value)`. For a constructor mismatch, the diagnostic points at the original `new ...` expression and names the adapted destination and rejected construction. Add a compatible constructor such as `EmployeeDto(string value)`, choose a compatible pair, or write an explicit mapping. The adaptation is omitted; report a minimal reproducer if the pair should be supported. It is also reported when a helper cannot be inlined, so its call would receive the adapted type, which it does not accept; give the helper a [supported body](advanced-usage.md#mapping-bodies) that does not use private members.
 
 ## AM0016
 
-**Null-conditional receiver cannot be safely rewritten · Warning.** With `NullConditionalRewrite.Rewrite`, the default since 0.10.0 except for member paths in mappings that return `bool`, an unstable receiver such as `GetAddress()?.City` could be evaluated twice. Member paths, LINQ queries such as `items.FirstOrDefault()?.Name`, and calls to `string` and `Math` methods are supported, but your own methods, indexers and object creation are not, including inside the lambdas of a query. Use a member path, or make the method a single expression that AlephMapper can inline. `NullConditionalRewrite.Ignore` generates the companion without the null check. The affected expression/adapted companion is omitted.
+**Null-conditional receiver cannot be safely rewritten · Warning.** With `NullConditionalRewrite.Rewrite`, the default since 0.10.0 except for member paths in mappings that return `bool`, an unstable receiver such as `GetAddress()?.City` could be evaluated twice. Member paths, LINQ queries such as `items.FirstOrDefault()?.Name`, and calls to `string` and `Math` methods are supported, but your own methods, indexers and object creation are not, including inside the lambdas of a query. Use a member path, or give the method a body that AlephMapper can inline. `NullConditionalRewrite.Ignore` generates the companion without the null check. The affected expression/adapted companion is omitted.
 
 ## AM0017
 
@@ -76,15 +76,15 @@ These are the diagnostic IDs declared by the current generator in [`DiagnosticDe
 
 ## AM0019
 
-**Switch expression cannot be lowered without changing semantics · Warning.** An unsupported or non-exhaustive switch cannot safely become an expression tree. Add a supported exhaustive arm, such as `_ => fallback`, and consult the [switch matrix](switch-parity-matrix.md). The affected projection or adapted map/expression is omitted. An update-only adaptation can retain an ordinary C# switch.
+**Switch expression cannot be lowered without changing semantics · Warning.** An unsupported pattern, or a switch that does not handle every value, cannot safely become an expression tree. Add a final arm, such as `_ => fallback` or `_ => throw ...`, and consult the [switch matrix](switch-parity-matrix.md). The affected projection or adapted map/expression is omitted. An update-only adaptation can retain an ordinary C# switch.
 
 ## AM0020
 
-**Extension member cannot generate companions · Warning.** The diagnostic message gives the specific reason, such as an unsupported extension shape, inaccessible dependency, or conflicting generated factory. Use a supported instance expression-bodied extension method or getter-only expression property, for example `extension(Person p) { [Projectable] public string Label => p.Name; }`, in a partial outer class; see the [extension matrix](extension-members-compatibility-matrix.md). The affected extension companion is omitted.
+**Extension member cannot generate companions · Warning.** The diagnostic message gives the specific reason, such as an unsupported extension shape, inaccessible dependency, or conflicting generated factory. Use a supported instance extension method or getter-only property, for example `extension(Person p) { [Projectable] public string Label => p.Name; }`, in a partial outer class; see the [extension matrix](extension-members-compatibility-matrix.md). The affected extension companion is omitted.
 
 ## AM0021
 
-**Mapper declaration cannot contain generated companions · Warning.** The mapper declaration is ineligible, typically because the mapper or one of its enclosing types is not a `partial` class, record, or struct. Add `partial` to each of them. It is also reported for an attribute on an instance method; mapping methods must be `static`. Its companions are omitted. C# 14 extension-member declaration failures report [AM0020](#am0020) instead.
+**Mapper declaration cannot contain generated companions · Warning.** The mapper declaration is ineligible, typically because the mapper or one of its enclosing types is not a `partial` class, record, or struct. Add `partial` to each of them. It is also reported for an attribute on an instance method; mapping methods must be `static`. A mapper with the `file` modifier is reported too, because no other file, including the generated one, can extend it; declare it `internal`. Its companions are omitted. C# 14 extension-member declaration failures report [AM0020](#am0020) instead.
 
 ## AM0022
 
@@ -92,7 +92,7 @@ These are the diagnostic IDs declared by the current generator in [`DiagnosticDe
 
 ## AM0023
 
-**Mapping cannot update an existing destination in place · Warning.** The update overload would have to set state that only exists at construction time, or replay an initializer that is not idempotent on an existing instance. The message names the reason: constructor arguments on the root creation (`new Target(id) { ... }`), an assigned `init`-only or read-only root member, a member that exists only on a derived type the mapping creates (`Animal Map(...) => new Dog { Barks = ... }`), or a nested collection initializer without `new` (`Tags = { ... }`) under `CollectionPropertiesPolicy.Update`. Make the members settable, move constructor state into the initializer, or keep only the regular mapping. The update overload is omitted; the regular mapping and other companions are unaffected. Nested objects with construction-only state do not report this diagnostic — they are replaced with the mapped instance (see [advanced usage](advanced-usage.md#updating-existing-objects)).
+**Mapping cannot update an existing destination in place · Warning.** The update overload would have to set state that only exists at construction time, or replay an initializer that is not idempotent on an existing instance. The message names the reason: constructor arguments on the root creation (`new Target(id) { ... }`), an assigned `init`-only or read-only root member, a member that exists only on a derived type the mapping creates (`Animal Map(...) => new Dog { Barks = ... }`), or a nested collection initializer without `new` (`Tags = { ... }`) under `CollectionPropertiesPolicy.Update`. A name in `[Updatable(Ignore = ...)]` on a method that the mapping does not set is reported too. Make the members settable or add them to [`Ignore`](advanced-usage.md#members-that-an-update-must-not-change), move constructor state into the initializer, or keep only the regular mapping. The update overload is omitted; the regular mapping and other companions are unaffected. Nested objects with construction-only state do not report this diagnostic — they are replaced with the mapped instance (see [advanced usage](advanced-usage.md#updating-existing-objects)).
 
 ## AM0024
 
@@ -102,10 +102,40 @@ It is also reported when the `Name` in `[Projectable]` on a class contains no pl
 
 ## AM0025
 
-**Method cannot be used as a mapping · Warning.** `[Projectable]`, `[Updatable]` or `[Adapt]` marks a static method that has no source parameter, is `async`, or is not a single expression, for example `{ var dto = new PersonDto(); return dto; }` or an early `if (person == null) return null;`. Write the body as `=> expression` or `{ return expression; }`, for example `person == null ? null : new PersonDto { ... }`. Load the data of an `async` method first and map it with a separate method. No companions are generated for the method; other mappings are not affected. An attribute on the class skips such methods without this warning, because a mapper can contain ordinary methods too.
+**Method cannot be used as a mapping · Warning.** `[Projectable]`, `[Updatable]` or `[Adapt]` marks a static method that has no source parameter, is `async`, or has a [body](advanced-usage.md#mapping-bodies) that cannot be written as one expression, for example `{ var dto = new PersonDto(); dto.Name = person.Name; return dto; }` or a loop. Write the body as `=> expression`, or use only variables that are not changed, `if` statements that end with `return` or `throw`, and a final `return`. It is also reported for a variable that is used more than once although its value cannot be calculated again, such as `var id = Guid.NewGuid();`, or whose value is [too large](advanced-usage.md#nested-and-extension-method-inlining). Load the data of an `async` method first and map it with a separate method. No companions are generated for the method; other mappings are not affected. An attribute on the class skips methods with other bodies without this warning, because a mapper can contain ordinary methods too.
 
 ## AM0026
 
-**Inlined code uses an inaccessible member · Warning.** The mapping calls a helper of another class, and the body of that helper uses something that only its own class can access, for example a `private static readonly` field, a `private set` property, or a `private` method that is not a single expression. The generated code is part of the mapper, so it cannot use that member, and the companion is skipped. Make the member `internal`, or move the helper into the mapper. Private helpers with a single-expression body and private constants do not cause this warning, because their body or value is written into the generated code.
+**Generated code cannot use a member · Warning.** The mapping uses a type with the `file` modifier, for example it calls a method of a `file static class` that cannot be inlined. The generated code is in another file, so it cannot name that type, and the companion is skipped. Declare the type `internal`.
+
+In 0.10.2 and earlier, this ID was also reported for a helper that uses a private member of its class. Such a helper now stays a call, see [AM0028](#am0028).
+
+## AM0027
+
+**Syntax is not supported in expression trees · Warning.** The mapping, or a helper that is inlined into it, uses C# that is valid in a method but that the compiler rejects in an expression tree. The warning points at the code and names the syntax. The expression is omitted; the update overload and an adapted `Map` method are still generated, because they are ordinary methods.
+
+| Syntax | Use instead |
+| --- | --- |
+| `text[..5]`, `items[^1]` | `text.Substring(0, 5)`, `items[items.Count - 1]` |
+| `size with { Width = 2 }` | `new Size { Width = 2, Height = size.Height }` |
+| `new() { ["key"] = value }` | `new() { { "key", value } }` |
+| `int.TryParse(text, out var number)` | a call to a method of an ordinary class, which stays in the expression as a call |
+| `(a, b)` | a named type |
+| `string.Join(",", a, b)` with `params ReadOnlySpan<string>` | `string.Join(",", new[] { a, b })` |
+| lambda with `{ }`, `async` lambda, `delegate { }` | `x => expression` |
+
+Assignments (`=`, `++`, `??=`), `dynamic` operations, `>>>`, spans and other ref structs, `stackalloc`, interpolated string handlers, members that return by reference, and initializers of multidimensional arrays are not supported either. Patterns are reported as [AM0019](#am0019), and `?.` as [AM0017](#am0017).
+
+## AM0028
+
+**Helper that receives a whole object is not inlined · Warning.** The generated expression contains a call such as `Settings.From(token)`, and `token` is an object of the query. EF Core cannot see which members the helper reads, so it loads all columns of `token`, including those that you did not intend to read, and it cannot translate the call in `Where`. The expression is still generated.
+
+A helper is not inlined when it has a [body](advanced-usage.md#mapping-bodies) that cannot be one expression, belongs to another project, or uses private members of its class. Change the body and make the members `internal`, or pass only the values that it needs, such as `Settings.From(token.Paused)`. If reading the whole object is intended, or the expression is not used in a database query, suppress the warning.
+
+## AM0029
+
+**Calculated property is not inlined · Warning.** The generated expression reads a property such as `invoice.Title`, whose getter calculates the value in C#. EF Core does not know it, so it loads the whole `Invoice` to call the getter, without related objects that the query does not include, and it cannot translate the property in `Where`. The expression is still generated.
+
+AlephMapper normally [replaces such a property with its body](advanced-usage.md#calculated-properties). It cannot do that when the property is `virtual`, calls an instance method of its class, uses a private member, refers to itself, belongs to a generic type, or has a body with a loop or other unsupported code, or one that is [too large](advanced-usage.md#nested-and-extension-method-inlining). Change the getter, or write the calculation in the mapping. If loading the object is intended, or the expression is not used in a database query, suppress the warning.
 
 The source of truth for diagnostic IDs is the descriptor declaration plus [analyzer release tracking](../source/AnalyzerReleases.Unshipped.md). For API shapes and troubleshooting, see the [generated API reference](generated-api-reference.md) and [advanced usage](advanced-usage.md#troubleshooting).

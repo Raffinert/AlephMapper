@@ -1,5 +1,6 @@
 #nullable enable
 
+using AlephMapper.Generation;
 using Microsoft.CodeAnalysis;
 
 namespace AlephMapper.Models;
@@ -58,7 +59,7 @@ internal sealed class SourceLocationModel
             return null;
         }
 
-        var syntax = syntaxReference.GetSyntax();
+        var syntax = syntaxReference.ReadSyntax();
         var location = syntax.GetLocation();
         var lineSpan = location.GetLineSpan();
         return new SourceLocationModel(

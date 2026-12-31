@@ -67,7 +67,7 @@ public class NonStaticMapperTests
     }
 
     [Test]
-    public async Task Static_methods_of_types_without_attributes_stay_as_calls()
+    public async Task Factories_that_use_a_private_constructor_stay_as_calls()
     {
         var (generated, _, _) = await Generate("""
             public class Money

@@ -76,7 +76,7 @@ internal sealed partial class InliningResolver
     private static bool UsesTypeParameterInUnsupportedWay(MappingAnalysis mapping, Dictionary<ITypeParameterSymbol, ITypeSymbol> arguments)
     {
         var model = mapping.SemanticModel;
-        foreach (var node in mapping.BodyExpression.DescendantNodesAndSelf())
+        foreach (var node in mapping.Body.DescendantNodesAndSelf())
         {
             switch (node)
             {

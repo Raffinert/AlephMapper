@@ -22,11 +22,12 @@ internal static class EmitHelpers
         ITypeSymbol sourceType,
         IReadOnlyList<string> sourceParameterNames,
         CollectionPropertiesPolicy collectionPolicy,
+        IReadOnlyCollection<string> ignoredMembers,
         NullablePolicy nullablePolicy,
         List<string> lines,
         out string? failureReason)
     {
-        var processor = new UpdatableMethodGenerator(sourceParameterNames, collectionPolicy, nullablePolicy);
+        var processor = new UpdatableMethodGenerator(sourceParameterNames, collectionPolicy, ignoredMembers, nullablePolicy);
         if (!processor.TryProcessRoot(inlinedBody, destPrefix, destinationType, out var processedLines))
         {
             failureReason = processor.FailureReason;

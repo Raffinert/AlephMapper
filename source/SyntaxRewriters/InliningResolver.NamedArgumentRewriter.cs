@@ -86,9 +86,54 @@ internal sealed partial class InliningResolver
         if (positionalCall is null)
             return false;
 
+        if (!TryReplaceBinding(positionalCall, call, out positionalCall))
+            return true;
+
         var info = model.GetSpeculativeSymbolInfo(call.SpanStart, positionalCall, SpeculativeBindingOption.BindAsExpression);
         return info.Symbol is null
             ? !info.CandidateSymbols.IsEmpty
             : !SymbolEqualityComparer.Default.Equals(info.Symbol, expected);
+    }
+
+    /// <summary>
+    /// Turns <c>.Items.Find(1)</c>, a part of <c>source?.Items.Find(1)</c>, into <c>(source).Items.Find(1)</c>.
+    /// The compiler throws when it binds the part alone.
+    /// </summary>
+    /// <param name="expression">The expression to change: <paramref name="original"/>, or a copy with other arguments.</param>
+    private bool TryReplaceBinding(ExpressionSyntax expression, ExpressionSyntax original, out ExpressionSyntax result)
+    {
+        result = expression;
+        if (GetLeftmostExpression(expression) is not { } binding ||
+            binding is not (MemberBindingExpressionSyntax or ElementBindingExpressionSyntax))
+            return true;
+
+        var access = original.Ancestors().OfType<ConditionalAccessExpressionSyntax>()
+            .FirstOrDefault(ancestor => ancestor.WhenNotNull.Span.Contains(original.Span));
+        if (access is null || !TryReplaceBinding(access.Expression, access.Expression, out var receiver))
+            return false;
+
+        receiver = ParenthesizedExpression(receiver.WithoutTrivia());
+        if (model.GetTypeInfo(access.Expression).Type?.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+            receiver = MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, receiver, IdentifierName("Value"));
+
+        result = expression.ReplaceNode(binding, binding is MemberBindingExpressionSyntax member
+            ? MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, receiver, member.Name)
+            : ElementAccessExpression(receiver, ((ElementBindingExpressionSyntax)binding).ArgumentList));
+        return true;
+    }
+
+    private static ExpressionSyntax GetLeftmostExpression(ExpressionSyntax expression)
+    {
+        while (true)
+        {
+            switch (expression)
+            {
+                case InvocationExpressionSyntax invocation: expression = invocation.Expression; break;
+                case MemberAccessExpressionSyntax member: expression = member.Expression; break;
+                case ElementAccessExpressionSyntax element: expression = element.Expression; break;
+                case PostfixUnaryExpressionSyntax postfix: expression = postfix.Operand; break;
+                default: return expression;
+            }
+        }
     }
 }

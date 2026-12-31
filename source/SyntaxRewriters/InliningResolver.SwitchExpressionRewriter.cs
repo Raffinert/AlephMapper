@@ -2,6 +2,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using AlephMapper.Generation;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Operations;
@@ -22,9 +23,7 @@ internal sealed partial class InliningResolver
 
         // Unlike a fallback branch, an unmatched C# switch expression throws. We cannot
         // represent that throw in an EF-translatable lambda, so refuse generation.
-        if (node.Arms.Count == 0 ||
-            node.Arms[node.Arms.Count - 1].Pattern is not DiscardPatternSyntax ||
-            node.Arms[node.Arms.Count - 1].WhenClause is not null)
+        if (!AlwaysMatches(node))
         {
             _context.UnsupportedSwitchPatterns.Add(new UnsupportedSwitchPatternInfo(node));
             return node;
@@ -40,7 +39,17 @@ internal sealed partial class InliningResolver
         // A binary/conditional governing expression must be grouped before being
         // embedded in a pattern comparison, e.g. (a && b) == false, not a && b == false.
         governing = ParenthesizeCompositeExpression(governing);
-        ExpressionSyntax currentExpression = VisitSwitchArm(node.Arms[node.Arms.Count - 1].Expression);
+        // The last arm is used when no other arm matches, so its pattern only declares variables.
+        var last = node.Arms[node.Arms.Count - 1];
+        if (LowerPattern(last.Pattern, governing) is not { } fallback)
+        {
+            _context.UnsupportedSwitchPatterns.Add(new UnsupportedSwitchPatternInfo(last.Pattern));
+            return node;
+        }
+
+        foreach (var binding in fallback.Bindings) _switchPatternVariables.Push((binding.Key, binding.Value));
+        ExpressionSyntax currentExpression = VisitSwitchArm(last.Expression);
+        foreach (var _ in fallback.Bindings) _switchPatternVariables.Pop();
 
         foreach (var arm in node.Arms.Reverse().Skip(1))
         {
@@ -83,10 +92,32 @@ internal sealed partial class InliningResolver
         return currentExpression;
     }
 
+    /// <summary>Whether one of the arms matches every value, so the switch does not throw.</summary>
+    private bool AlwaysMatches(SwitchExpressionSyntax node)
+    {
+        if (node.Arms.Count == 0 || node.Arms[node.Arms.Count - 1] is not { WhenClause: null } last) return false;
+        if (last.Pattern is DiscardPatternSyntax) return true;
+        if (!CanQuerySemanticModel(node) || model.GetOperation(node) is not ISwitchExpressionOperation { IsExhaustive: true } operation)
+            return false;
+
+        // For the compiler, a switch that does not handle null is exhaustive and only has a warning.
+        return operation.Value.Type is { IsValueType: true, OriginalDefinition.SpecialType: not SpecialType.System_Nullable_T } ||
+               node.Arms.Any(static arm => arm.WhenClause is null && MatchesNull(arm.Pattern));
+
+        static bool MatchesNull(PatternSyntax pattern) => pattern switch
+        {
+            ConstantPatternSyntax constant => constant.Expression.IsKind(SyntaxKind.NullLiteralExpression),
+            VarPatternSyntax or DiscardPatternSyntax => true,
+            ParenthesizedPatternSyntax parenthesized => MatchesNull(parenthesized.Pattern),
+            BinaryPatternSyntax binary when binary.OperatorToken.IsKind(SyntaxKind.OrKeyword) => MatchesNull(binary.Left) || MatchesNull(binary.Right),
+            _ => false
+        };
+    }
+
     private ExpressionSyntax VisitSwitchArm(ExpressionSyntax original)
     {
         var expression = VisitClean(original);
-        if (CanQuerySemanticModel(original))
+        if (original is not ThrowExpressionSyntax && CanQuerySemanticModel(original))
         {
             var info = model.GetTypeInfo(original);
             if (info.ConvertedType is { } converted &&
@@ -101,12 +132,14 @@ internal sealed partial class InliningResolver
         if (RewriteNullTestOfTypeParameter(node) is { } nullTest) return nullTest;
         if (options.Target == GenerationTarget.Update) return base.VisitIsPatternExpression(node);
         var lowered = LowerPattern(node.Pattern, ParenthesizeCompositeExpression(VisitClean(node.Expression)));
-        // Captures used outside the pattern need a wider lexical binding scope.
-        if (lowered is null || lowered.Bindings.Count != 0)
+        // A variable is replaced with the value that it has, so reading the value again must give the same result.
+        if (lowered is null || lowered.Bindings.Values.Any(static value => !NullConditionalAnalyzer.CanSafelyRepeat(value)))
         {
             _context.UnsupportedSwitchPatterns.Add(new UnsupportedSwitchPatternInfo(node.Pattern));
             return node;
         }
+        // The pattern is visited before the code that can use its variables.
+        foreach (var binding in lowered.Bindings) _patternVariables[binding.Key] = binding.Value;
         return ParenthesizeCompositeExpression(lowered.Condition);
     }
 
@@ -131,8 +164,28 @@ internal sealed partial class InliningResolver
 
     public override SyntaxNode? VisitThrowExpression(ThrowExpressionSyntax node)
     {
-        if (options.Target != GenerationTarget.Update) _context.UnsupportedSwitchPatterns.Add(new UnsupportedSwitchPatternInfo(node));
-        return base.VisitThrowExpression(node);
+        if (CurrentTarget != GenerationTarget.Expression) return base.VisitThrowExpression(node);
+
+        var cause = node.Parent switch
+        {
+            SwitchExpressionArmSyntax { Parent: SwitchExpressionSyntax @switch } => @switch.GoverningExpression,
+            ConditionalExpressionSyntax conditional => conditional.Condition,
+            BinaryExpressionSyntax binary => binary.Left,
+            _ => null
+        };
+        if (cause is null || !CanQuerySemanticModel(node) || ResultType() is not { TypeKind: not TypeKind.Error } type)
+        {
+            _context.UnsupportedSwitchPatterns.Add(new UnsupportedSwitchPatternInfo(node));
+            return base.VisitThrowExpression(node);
+        }
+
+        return CreateThrowCall(VisitClean(cause), node.Expression, type);
+
+        ITypeSymbol? ResultType()
+        {
+            var info = model.GetTypeInfo(node.Parent is SwitchExpressionArmSyntax arm ? arm.Parent! : node.Parent!);
+            return info.Type ?? info.ConvertedType;
+        }
     }
 
     private sealed class PatternLoweringResult(ExpressionSyntax condition,
@@ -253,8 +306,8 @@ internal sealed partial class InliningResolver
                 // Only compiler-synthesized positional properties have parameter syntax.
                 // A user-written getter can differ from the selected Deconstruct behavior.
                 if (property is null || property.IsStatic || property.GetMethod is null ||
-                    !property.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is ParameterSyntax) ||
-                    property.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is not ParameterSyntax) ||
+                    !property.DeclaringSyntaxReferences.Any(r => r.ReadSyntax() is ParameterSyntax) ||
+                    property.DeclaringSyntaxReferences.Any(r => r.ReadSyntax() is not ParameterSyntax) ||
                     !SymbolEqualityComparer.Default.Equals(property.Type, parameter.Type) ||
                     operation.DeconstructionSubpatterns[i].Syntax is not PatternSyntax nested)
                     return null;

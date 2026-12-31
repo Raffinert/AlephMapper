@@ -124,13 +124,15 @@ public class CompanionCompilationTests
     }
 
     [Test]
-    [Arguments("[Projectable] public static ProductDto Map(Product p) { var dto = new ProductDto { Id = p.Id }; return dto; }", "single expression")]
-    [Arguments("[Updatable] public static ProductDto? Map(Product? p) { if (p == null) return null; return new ProductDto { Id = p.Id }; }", "single expression")]
-    [Arguments("[Adapt(typeof(Image), typeof(ProductDto), Name = \"MapImage\")] public static ProductDto Map(Product p) { var id = p.Id; return new ProductDto { Id = id }; }", "single expression")]
+    [Arguments("[Projectable] public static ProductDto Map(Product p) { var dto = new ProductDto { Id = p.Id }; dto.Url = p.Cover?.Url; return dto; }", "single expression")]
+    [Arguments("[Updatable] public static ProductDto? Map(Product? p) { if (p == null) p = new Product(); return new ProductDto { Id = p.Id }; }", "single expression")]
+    [Arguments("[Adapt(typeof(Image), typeof(ProductDto), Name = \"MapImage\")] public static ProductDto Map(Product p) { var id = p.Id; id++; return new ProductDto { Id = id }; }", "single expression")]
+    [Arguments("[Projectable] public static ProductDto Map(Product p) { throw new NotSupportedException(p.ToString()); }", "single expression")]
+    [Arguments("[Projectable, Updatable] public static ProductDto Map(Product p) { var id = Guid.NewGuid().GetHashCode(); return new ProductDto { Id = id, Url = id.ToString() }; }", "'id' is used more than once")]
     [Arguments("[Projectable, Updatable] public static async System.Threading.Tasks.Task<ProductDto> Map(Product p) => new ProductDto { Id = await System.Threading.Tasks.Task.FromResult(p.Id) };", "cannot be async")]
     [Arguments("[Projectable] public static async System.Threading.Tasks.Task<ProductDto> Map(Product p) { return new ProductDto { Id = await System.Threading.Tasks.Task.FromResult(p.Id) }; }", "cannot be async")]
     [Arguments("[Projectable] public static ProductDto Map() => new ProductDto();", "source parameter")]
-    [Arguments("[Projectable] public static partial ProductDto Map(Product p); public static partial ProductDto Map(Product p) { var id = p.Id; return new ProductDto { Id = id }; }", "single expression")]
+    [Arguments("[Projectable] public static partial ProductDto Map(Product p); public static partial ProductDto Map(Product p) { var id = p.Id; id = 1; return new ProductDto { Id = id }; }", "single expression")]
     public async Task Marked_method_that_is_not_a_mapping_reports_AM0025(string method, string reason)
     {
         var (generated, diagnostics) = await Generate("public static partial class M { " + method + " }");
@@ -139,7 +141,8 @@ public class CompanionCompilationTests
         await Assert.That(diagnostics.Single().GetMessage()).Contains("'Map'");
         await Assert.That(diagnostics.Single().GetMessage()).Contains(reason);
         await Assert.That(diagnostics.Single().Location.IsInSource).IsTrue();
-        await Assert.That(generated).DoesNotContain("class M");
+        await Assert.That(generated).DoesNotContain("Expression<global::System.Func");
+        await Assert.That(generated).DoesNotContain(" dest)");
     }
 
     [Test]
@@ -149,7 +152,7 @@ public class CompanionCompilationTests
             public static partial class M
             {
                 [Projectable] public static ProductDto Map(Product p) => new() { Id = p.Id };
-                [Projectable] public static ProductDto MapBlock(Product p) { var id = p.Id; return new ProductDto { Id = id }; }
+                [Projectable] public static ProductDto MapBlock(Product p) { var id = p.Id; id++; return new ProductDto { Id = id }; }
                 [Projectable] public static partial ProductDto MapPartial(Product p);
                 public static partial ProductDto MapPartial(Product p) => new() { Id = p.Id };
             }
@@ -158,6 +161,330 @@ public class CompanionCompilationTests
         await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0025"]);
         await Assert.That(generated).Contains("MapExpression()");
         await Assert.That(generated).Contains("MapPartialExpression()");
+    }
+
+    [Test]
+    [Arguments("public static ProductDto Map(Product p) { var dto = new ProductDto { Id = p.Id }; return dto; }", "p => new global::ProductDto")]
+    [Arguments("public static ProductDto? Map(Product? p) { if (p == null) return null; return new ProductDto { Id = p.Id }; }", "p => p == null")]
+    [Arguments("public static ProductDto Map(Product p) { ArgumentException? error = null; if (p == null) { throw error ?? new ArgumentNullException(nameof(p)); } return new() { Id = p.Id }; }", "ExpressionThrow.Throw<global::ProductDto>(p == null, ")]
+    [Arguments("public static ProductDto Map(Product p) { var cover = p.Cover; if (cover is null) return new ProductDto(); else { const int zero = 0; var (id, url) = (zero, cover.Url); return new ProductDto(); } }", null)]
+    [Arguments("public static ProductDto Map(Product p) { string? url = p.Cover?.Url; int? id = p.Id; return new ProductDto { Year = id, Url = url ?? p.Id.ToString() }; }", "Year = ((int?)(p.Id))")]
+    [Arguments("public static ProductDto Map(Product p) { if (p.Cover is not { } cover) return new ProductDto(); return new ProductDto { Url = cover.Url }; }", "Url = p.Cover.Url")]
+    [Arguments("public static object Map(Product p) { if (p.Id == 1) return p.Id; if (p.Id == 2) return new ProductDto { Id = 2 }; return \"text\"; }", "? (object)(p.Id)")]
+    [Arguments("public static int? Map(Product p) { if (p.Id > 1) { if (p.Id > 5) return null; return p.Id; } return p.Cover == null ? 1 : null; }", null)]
+    public async Task Body_with_variables_and_early_returns_is_a_mapping(string method, string? expected)
+    {
+        var (generated, diagnostics) = await Generate("public static partial class M { [Projectable] " + method + " }");
+
+        if (method.Contains("var (")) { await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0025"]); return; }
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("MapExpression()");
+        if (expected is not null) await Assert.That(generated.Replace("(object?)", "(object)")).Contains(expected);
+    }
+
+    [Test]
+    public async Task Adapted_and_updated_mappings_can_have_several_statements()
+    {
+        var (generated, diagnostics) = await Generate("""
+            public class Row { public int Id { get; set; } public Image? Cover { get; set; } }
+            public class RowDto { public int Id { get; set; } public string? Url { get; set; } }
+            public static partial class M
+            {
+                [Updatable, Adapt(typeof(Row), typeof(RowDto), Name = "MapRow", Generate = AdaptGeneration.Map | AdaptGeneration.Expression | AdaptGeneration.Update)]
+                public static ProductDto? Map(Product? p)
+                {
+                    if (p == null) return null;
+                    var cover = p.Cover;
+                    var dto = new ProductDto { Id = p.Id, Url = cover == null ? "none" : cover.Url };
+                    return dto;
+                }
+            }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("dest.Url = p.Cover == null ? \"none\" : p.Cover.Url;");
+        await Assert.That(generated).Contains("new global::RowDto");
+    }
+
+    [Test]
+    public async Task Problem_in_a_helper_with_several_statements_keeps_the_call()
+    {
+        var (generated, diagnostics) = await Generate("""
+            public static class H { public static string Code(int id) { var code = Guid.NewGuid(); return code.ToString() + code + id; } public static int Next(int id) { var next = id + 1; return next; } }
+            public static partial class M { [Projectable] public static ProductDto Map(Product p) => new() { Id = H.Next(p.Id) * 2, Url = H.Code(p.Id) }; }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("Id = (p.Id + 1) * 2");
+        await Assert.That(generated).Contains("Url = global::H.Code(p.Id)");
+    }
+
+    private const string Invoice = """
+        public class Money { public decimal Amount { get; set; } public string Currency { get; set; } = ""; }
+        public class Line { public decimal Price { get; set; } public int Quantity { get; set; } public decimal Total => Price * Quantity; }
+        public class Invoice
+        {
+            private readonly List<Line> _lines = [];
+            public int Id { get; set; }
+            public Money Subtotal { get; set; } = new();
+            public Money? Discount { get; set; }
+            public List<Line> Lines { get; set; } = [];
+            public Invoice? Parent { get; set; }
+            public string Currency => Subtotal.Currency;
+            public decimal Net => this.Subtotal.Amount - (Discount?.Amount ?? 0);
+            public decimal Sum { get { return Lines.Sum(line => line.Total); } }
+            public string Title { get { if (Id == 0) return "new"; var text = Id.ToString(); return text + Currency; } }
+            public string Label => Texts.Describe(this);
+            public bool HasLines => Lines is { Count: > 0 };
+            public IReadOnlyList<Line> Stored => _lines;
+            public string Mapped { get => Subtotal.Currency; set { } }
+            public virtual string Virtual => Subtotal.Currency;
+            public string Path => Parent == null ? "" : Parent.Path + "/";
+            public string Loop { get { var text = ""; foreach (var line in Lines) text += line.Price; return text; } }
+            public string Hash => GetHashCode().ToString();
+            private decimal Hidden { get; set; }
+            public decimal Shown => Hidden;
+        }
+        public static class Texts { public static string Describe(Invoice i) => i.Id + i.Currency; }
+        public class InvoiceDto { public string? Text { get; set; } public decimal Value { get; set; } public bool Flag { get; set; } }
+
+        """;
+
+    [Test]
+    [Arguments("Text = i.Currency", "Text = i.Subtotal.Currency")]
+    [Arguments("Value = i.Net", "Value = i.Subtotal.Amount - ((i.Discount != null")]
+    [Arguments("Value = i.Sum * 2", "Value = i.Lines.Sum(line => line.Price * line.Quantity) * 2")]
+    [Arguments("Value = i.Lines.Where(line => line.Total > 1).Sum(line => line.Total)", ".Where(line => (line.Price * line.Quantity) > 1)")]
+    [Arguments("Text = i.Label", "Text = i.Id + i.Subtotal.Currency")]
+    [Arguments("Text = i.Parent == null ? null : i.Parent.Currency", ": i.Parent.Subtotal.Currency")]
+    [Arguments("Text = i.Parent?.Currency", "i.Parent.Subtotal.Currency")]
+    [Arguments("Flag = !i.HasLines", "i.Lines.@Count > 0")]
+    [Arguments("Text = i.Title", "Subtotal.Currency")]
+    [Arguments("Value = i.Stored.Count", "i.Stored.Count")]
+    [Arguments("Text = i.Mapped", "Text = i.Mapped")]
+    [Arguments("Text = nameof(i.Currency)", "Text = \"Currency\"")]
+    public async Task Calculated_property_is_inlined(string assignment, string expected)
+    {
+        var (generated, diagnostics) = await Generate(Invoice +
+            "public static partial class M { [Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite), Updatable] public static InvoiceDto Map(Invoice i) => new() { " + assignment + " }; }");
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains(expected);
+    }
+
+    [Test]
+    [Arguments("Text = i.Virtual", "Invoice.Virtual")]
+    [Arguments("Text = i.Path", "Invoice.Path")]
+    [Arguments("Text = i.Loop", "Invoice.Loop")]
+    [Arguments("Text = i.Hash", "Invoice.Hash")]
+    [Arguments("Value = i.Shown", "Invoice.Shown")]
+    public async Task Calculated_property_that_cannot_be_inlined_reports_AM0029(string assignment, string property)
+    {
+        var (generated, diagnostics) = await Generate(Invoice +
+            "public static partial class M { [Projectable] public static InvoiceDto Map(Invoice i) => new() { " + assignment + " }; }");
+
+        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0029"]);
+        await Assert.That(diagnostics.Single().GetMessage()).Contains("'" + property + "'");
+        await Assert.That(generated).Contains(assignment);
+    }
+
+    [Test]
+    public async Task Calculated_property_of_an_adapted_type_is_not_replaced()
+    {
+        var (generated, diagnostics) = await Generate(Invoice + """
+            public class InvoiceView { public string Currency { get; set; } = ""; }
+            public class ViewDto { public string? Text { get; set; } }
+            public static partial class M { [Adapt(typeof(InvoiceView), typeof(ViewDto), Name = "MapView")] public static InvoiceDto Map(Invoice i) => new() { Text = i.Currency }; }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("Text = i.Currency");
+    }
+
+    [Test]
+    public async Task Lambda_parameters_of_inlined_code_do_not_hide_each_other()
+    {
+        var (_, diagnostics) = await Generate(Invoice + """
+            public static class H
+            {
+                public static bool Any(Invoice x) => x.Lines.Any(line => line.Price > 0);
+                public static bool Block(Invoice x) { var prices = x.Lines.Where(line => line.Price > 0).Select(line => line.Price).ToList(); return x.Lines.Any(line => prices.Contains(line.Price)); }
+            }
+            public static partial class M
+            {
+                [Projectable, Updatable]
+                public static InvoiceDto Map(Invoice i) => new() { Flag = i.Lines.Any(line => H.Any(i) && line.Price > 0) && H.Block(i), Value = i.Lines.Sum(line => i.Sum + line.Total) };
+            }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("[Updatable(Ignore = new[] { nameof(ProductDto.Id) })] public static ProductDto Map(Product p) => new() { Id = p.Id, Url = \"x\" };")]
+    [Arguments("[Updatable(Ignore = [\"Id\"])] public static ProductDto Map(Product p) => p.Id == 0 ? new ProductDto { Id = 1, Url = \"x\" } : new ProductDto { Id = p.Id };")]
+    [Arguments("[Updatable(Ignore = [\"Id\"])] public static Fixed Map(Product p) => new() { Id = p.Id, Url = \"x\" };")]
+    public async Task Ignored_member_is_set_only_in_a_new_object(string method)
+    {
+        var (generated, diagnostics) = await Generate(
+            "public class Fixed { public required int Id { get; init; } public string? Url { get; set; } } public static partial class M { " + method + " }");
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("Id = p.Id");
+        await Assert.That(generated).DoesNotContain("dest.Id");
+        await Assert.That(generated).Contains("dest.Url = \"x\";");
+    }
+
+    [Test]
+    public async Task Ignored_members_of_a_class_apply_to_nested_and_adapted_updates_by_their_root_name()
+    {
+        var (generated, diagnostics) = await Generate("""
+            public class Node { public int Id { get; set; } public Node? Child { get; set; } }
+            public class NodeView { public int Id { get; set; } public Node? Child { get; set; } }
+            public class NodeDto { public int Id { get; set; } public Node? Child { get; set; } }
+            [Updatable(Ignore = new[] { "Id", "Other" })]
+            public static partial class M
+            {
+                [Adapt(typeof(NodeView), typeof(NodeDto), Name = "MapView", Generate = AdaptGeneration.Update)]
+                public static Node Map(Node n) => new() { Id = n.Id, Child = new Node { Id = n.Id + 1 } };
+            }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).DoesNotContain("dest.Id");
+        await Assert.That(generated).Contains("dest.Child.Id = n.Id + 1;");
+        await Assert.That(generated).Contains("MapView(global::NodeView n, global::NodeDto dest)");
+    }
+
+    [Test]
+    public async Task Ignored_member_that_the_mapping_does_not_set_reports_AM0023()
+    {
+        var (_, diagnostics) = await Generate(
+            "public static partial class M { [Updatable(Ignore = new[] { \"Name\" })] public static ProductDto Map(Product p) => new() { Id = p.Id }; }");
+
+        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0023"]);
+        await Assert.That(diagnostics.Single().GetMessage()).Contains("'Name'");
+    }
+
+    [Test]
+    public async Task Null_check_before_a_calculated_property_stays_in_a_predicate()
+    {
+        var (generated, diagnostics) = await Generate(Invoice +
+            "public static partial class M { [Projectable] public static bool Map(Invoice i) => i.Parent?.Currency == \"EUR\"; }");
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("i.Parent != null");
+    }
+
+    [Test]
+    [Arguments("s?.Names.GetValueOrDefault(s.Id)?.Length ?? 0")]
+    [Arguments("s?.Next?.Names.GetValueOrDefault(s.Id)?.Length ?? 0")]
+    [Arguments("s?.Items[0].Names.GetValueOrDefault(1)!.Length ?? 0")]
+    [Arguments("s?[1].Names.GetValueOrDefault(1)!.Length ?? 0")]
+    [Arguments("s?.Point?.Move(1) ?? 0")]
+    [Arguments("s?.Next?.Add(right: s.Id, left: 2) ?? 0")]
+    public async Task Omitted_argument_after_null_conditional_access_does_not_crash(string body)
+    {
+        await Generate($$"""
+            public struct Point { public int X { get; set; } public int Move(int by, int times = 1) => X + by * times; }
+            public class Node
+            {
+                public int Id { get; set; }
+                public Point? Point { get; set; }
+                public Node? Next { get; set; }
+                public Node[] Items { get; set; } = [];
+                public Node this[int index] => Items[index];
+                public System.Collections.Generic.Dictionary<int, string> Names { get; set; } = [];
+                public int Add(int left, int right, int more = 0) => left - right + more;
+            }
+            public static partial class M
+            {
+                [Projectable(NullConditionalRewrite = NullConditionalRewrite.Ignore)] public static int Map(Node? s) => {{body}};
+                [Projectable(NullConditionalRewrite = NullConditionalRewrite.Rewrite)] public static int Checked(Node? s) => {{body}};
+            }
+            """, LanguageVersion.CSharp12);
+    }
+
+    // Each step uses the previous one twice, so the code of 40 steps would never end.
+    [Test]
+    [Timeout(60_000)]
+    [Arguments("variables", "AM0025")]
+    [Arguments("properties", "AM0029")]
+    [Arguments("helpers", null)]
+    public async Task Code_that_doubles_at_each_step_is_limited(string kind, string? id, CancellationToken cancellationToken)
+    {
+        string Steps(Func<int, string> step) => string.Join("\n", Enumerable.Range(1, 40).Select(step));
+        var (properties, helpers, body) = kind switch
+        {
+            "variables" => ("", "", "{ var v0 = s.Id; " + Steps(i => $"var v{i} = v{i - 1} + v{i - 1};") + " return v40; }"),
+            "properties" => ("public int P0 => Id; " + Steps(i => $"public int P{i} => P{i - 1} + P{i - 1};"), "", "=> s.P40;"),
+            _ => ("", "public static int H0(int x) => x; " + Steps(i => $"public static int H{i}(int x) => H{i - 1}(x) + H{i - 1}(x);"), "=> Helpers.H40(s.Id);")
+        };
+
+        var (generated, diagnostics) = await Generate($$"""
+            public class Item { public int Id { get; set; } public int Other { get; set; } {{properties}} }
+            public static class Helpers { {{helpers}} }
+            public static partial class M
+            {
+                [Projectable]
+                public static int Map(Item s) {{body}}
+            }
+            """);
+
+        await Assert.That(diagnostics.Select(diagnostic => diagnostic.Id).Distinct()).IsEquivalentTo(id is null ? [] : new[] { id });
+        await Assert.That(generated.Length).IsLessThan(100_000);
+    }
+
+    [Test]
+    [Timeout(60_000)]
+    public async Task Nested_calls_that_are_not_inlined_are_visited_once(CancellationToken cancellationToken)
+    {
+        var nested = string.Concat(Enumerable.Repeat("Counter.Next(", 40)) + "s.Id" + new string(')', 40);
+        var (generated, diagnostics) = await Generate($$"""
+            public class Item { public int Id { get; set; } public virtual Item Self => this; }
+            public class Counter { private static int step = 1; public static int Next(int value) => value + step; }
+            public static partial class M
+            {
+                [Projectable]
+                public static int Map(Item s) => {{nested}};
+                [Projectable]
+                public static int Path(Item s) => s{{string.Concat(Enumerable.Repeat(".Self", 40))}}.Id;
+            }
+            """);
+
+        await Assert.That(diagnostics.Select(diagnostic => diagnostic.Id).Distinct()).IsEquivalentTo(["AM0029"]);
+        await Assert.That(generated).Contains(string.Concat(Enumerable.Repeat("global::Counter.Next(", 3)));
+    }
+
+    [Test]
+    public async Task Adapted_mapping_can_throw()
+    {
+        var (generated, diagnostics) = await Generate("""
+            public class Row { public int Id { get; set; } public string? Name { get; set; } }
+            public class NamedRow { public int Id { get; set; } public string? Name { get; set; } }
+            public class RowDto { public string? Url { get; set; } }
+            public static partial class M
+            {
+                [Adapt(typeof(NamedRow), typeof(RowDto), Name = "MapRow", Generate = AdaptGeneration.Map | AdaptGeneration.Expression | AdaptGeneration.Update)]
+                public static ProductDto Map(Row r)
+                {
+                    if (r.Id < 0) throw new ArgumentException();
+                    return new ProductDto { Url = r.Name ?? throw new Exception() };
+                }
+            }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("ExpressionThrow.Throw<global::RowDto>(r.Id < 0, new global::System.ArgumentException())");
+    }
+
+    [Test]
+    public async Task Recursive_mapping_with_several_statements_reports_AM0002()
+    {
+        var (_, diagnostics) = await Generate(
+            "public static partial class M { [Projectable] public static Image? Map(Image? i) { if (i == null) return null; return new Image { Url = i.Url, Origin = Map(i.Origin) }; } }");
+
+        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0002"]);
     }
 
     [Test]
@@ -190,7 +517,7 @@ public class CompanionCompilationTests
             }
             """);
 
-        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0028"]);
         await Assert.That(generated).Contains("Load(p).Result");
         await Assert.That(generated).DoesNotContain("await");
     }
@@ -321,24 +648,26 @@ public class CompanionCompilationTests
     }
 
     [Test]
-    [Arguments("private static readonly string Prefix = \"a\"; public static string Describe(Owner o) => Prefix + o.Id;", "Helpers.Prefix")]
-    [Arguments("private static string Format(int id) { var text = id.ToString(); return text; } public static string Describe(Owner o) => Format(o.Id);", "Helpers.Format(int)")]
-    [Arguments("private class Box { public string Text { get; set; } = \"\"; } public static string Describe(Owner o) => new Box { Text = \"a\" }.Text;", "Helpers.Box")]
-    public async Task Inaccessible_member_of_an_inlined_helper_reports_AM0026(string members, string expected)
+    [Arguments("private static readonly string Prefix = \"a\"; public static string Describe(Owner o) => Prefix + o.Id;")]
+    [Arguments("private static string Format(int id) { var text = id.ToString(); System.GC.KeepAlive(text); return text; } public static string Describe(Owner o) => Format(o.Id);")]
+    [Arguments("private class Box { public string Text { get; set; } = \"\"; } public static string Describe(Owner o) => new Box { Text = \"a\" }.Text;")]
+    public async Task Helper_that_uses_an_inaccessible_member_stays_a_call(string members)
     {
         var (generated, diagnostics) = await Generate(OwnerModels +
             "public static class Helpers { " + members + " }\n" +
             "public static partial class M { [Projectable, Updatable] public static OwnerDto Map(Owner o) => new() { Text = Helpers.Describe(o) }; }");
 
-        await Assert.That(diagnostics.Select(d => d.Id).Distinct()).IsEquivalentTo(["AM0026"]);
-        await Assert.That(diagnostics[0].GetMessage()).Contains(expected);
-        await Assert.That(generated).DoesNotContain("MapExpression");
+        // Only the expression hides from EF Core which members the helper reads.
+        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0028"]);
+        await Assert.That(diagnostics[0].GetMessage()).Contains("calls 'Helpers.Describe' with a whole 'Owner'");
+        await Assert.That(generated).Contains("            Text = global::Helpers.Describe(o)");
+        await Assert.That(generated).Contains("dest.Text = global::Helpers.Describe(o);");
     }
 
     [Test]
-    public async Task Private_setter_used_by_an_inlined_helper_reports_AM0026()
+    public async Task Helper_that_uses_a_private_setter_stays_a_call()
     {
-        var (_, diagnostics) = await Generate("""
+        var (generated, diagnostics) = await Generate("""
             public partial class Closed
             {
                 public int Id { get; private set; }
@@ -349,8 +678,8 @@ public class CompanionCompilationTests
             public static partial class M { [Projectable] public static ClosedOwner Map(Product p) => new() { Value = Closed.From(p) }; }
             """);
 
-        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0026"]);
-        await Assert.That(diagnostics[0].GetMessage()).Contains("Closed.Id");
+        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0028"]);
+        await Assert.That(generated).Contains("Value = global::Closed.From(p)");
     }
 
     [Test]
@@ -403,8 +732,8 @@ public class CompanionCompilationTests
         }
         public static class Text
         {
-            public static string Format(int id, string? prefix = null, bool upper = true) { var text = prefix + id; return upper ? text.ToUpperInvariant() : text; }
-            public static string Join(params string[] parts) { var text = string.Concat(parts); return text; }
+            public static string Format(int id, string? prefix = null, bool upper = true) { var text = prefix + id; System.GC.KeepAlive(text); return upper ? text.ToUpperInvariant() : text; }
+            public static string Join(params string[] parts) { var text = string.Concat(parts); System.GC.KeepAlive(text); return text; }
         }
 
         """;
@@ -691,8 +1020,8 @@ public class CompanionCompilationTests
         var (generated, diagnostics) = await Generate(GenericModels + """
             public static class Calls
             {
-                public static string Format(object? v) { var text = "object"; return text; }
-                public static string Format(int v) { var text = "int"; return text; }
+                public static string Format(object? v) { var text = "object"; System.GC.KeepAlive(text); return text; }
+                public static string Format(int v) { var text = "int"; System.GC.KeepAlive(text); return text; }
             }
             public static class H { public static string Text<T>(T v) => Calls.Format(v); }
             public static partial class M { [Projectable, Updatable] public static Target Map(Source s) => new() { Name = H.Text(s.Id) }; }
@@ -723,7 +1052,7 @@ public class CompanionCompilationTests
     public async Task Default_values_of_a_generic_call_use_the_actual_types()
     {
         var (generated, diagnostics) = await Generate(GenericModels + """
-            public static class Calls { public static Box<T> Make<T>(T v, List<T>? more = null, T? last = default) { var box = new Box<T> { Value = v }; return box; } }
+            public static class Calls { public static Box<T> Make<T>(T v, List<T>? more = null, T? last = default) { var box = new Box<T> { Value = v }; System.GC.KeepAlive(box); return box; } }
             public static class H { public static Box<T> Get<T>(T v) => Calls.Make(v); }
             public static partial class M { [Projectable] public static Target Map(Source s) => new() { Numbers = H.Get(s.Id), Notes = H.Get(s.Note), Any = Calls.Make<int?>(s.Rank) }; }
             """, LanguageVersion.CSharp12);
@@ -735,6 +1064,341 @@ public class CompanionCompilationTests
     }
 
     /// <summary>Returns the warnings and errors of the generator and those of the compiler in the generated code.</summary>
+    private const string SyntaxModels = """
+        public record Size(int Width);
+        public class Source
+        {
+            public int Id { get; set; } public string Name { get; set; } = ""; public int[] Ids { get; set; } = []; public List<int> List { get; set; } = [];
+            public Size Size { get; set; } = new(1); public object Any { get; set; } = 1; public (int A, int B) Pair { get; set; } public Index Last { get; set; } = ^1;
+        }
+        public class Target
+        {
+            public int Id { get; set; } public bool Flag { get; set; } public string? Text { get; set; } public object? Any { get; set; } public Size? Size { get; set; }
+            public List<int>? List { get; set; } public Dictionary<string, int>? Map { get; set; } public int[,]? Matrix { get; set; } public Bag? Bag { get; set; }
+            public (int, string) Pair { get; set; } public (long, long) Wide { get; set; } public System.Collections.Immutable.ImmutableArray<int> Immutable { get; set; }
+        }
+        public class Bag : System.Collections.IEnumerable { public System.Collections.IEnumerator GetEnumerator() => throw new Exception(); }
+        public static class BagExtensions
+        {
+            private static int _field;
+            public static void Add(this Bag bag, int item) { }
+            public static ref int Reference(int id) { return ref _field; }
+        }
+
+        """;
+
+    [Test]
+    [Arguments("Text = s.Name[..1]", "an index or a range")]
+    [Arguments("Id = s.Ids[^1]", "an index or a range")]
+    [Arguments("Id = s.List[s.Last]", "an index or a range")]
+    [Arguments("Size = s.Size with { Width = 2 }", "a 'with' expression")]
+    [Arguments("Id = int.TryParse(s.Name, out var n) ? n : 0", "an 'out' variable")]
+    [Arguments("Id = int.TryParse(s.Name, out int n) ? n : 0", "an 'out' variable")]
+    [Arguments("Flag = int.TryParse(s.Name, out _)", "an 'out' variable")]
+    [Arguments("Map = new() { [\"a\"] = s.Id }", "{ key, value }")]
+    [Arguments("Map = new Dictionary<string, int> { [\"a\"] = s.Id }", "{ key, value }")]
+    [Arguments("Pair = (s.Id, s.Name)", "a tuple")]
+    [Arguments("Flag = s.Pair == (1, 2)", "a tuple")]
+    [Arguments("Wide = s.Pair", "a conversion between tuple types")]
+    [Arguments("Id = s.Id = 3", "an assignment")]
+    [Arguments("Id = s.Id++", "an assignment")]
+    [Arguments("Text = s.Name ??= \"a\"", "an assignment")]
+    [Arguments("List = s.List.Select(x => { return x; }).ToList()", "a lambda with a block body")]
+    [Arguments("List = s.List.Select(x => { var y = x + 1; return y; }).ToList()", "a lambda with a block body")]
+    [Arguments("List = s.List.Select(delegate(int x) { return x; }).ToList()", "an anonymous method")]
+    [Arguments("List = s.List.Select([Obsolete] (x) => x).ToList()", "a lambda with attributes")]
+    [Arguments("Any = s.List.Select(async x => await System.Threading.Tasks.Task.FromResult(x)).ToList()", "an async lambda")]
+    [Arguments("Any = (dynamic)s.Any + 1", "a 'dynamic' operation")]
+    [Arguments("Text = (string)((dynamic)s.Any).Name", "a 'dynamic' operation")]
+    [Arguments("Id = s.Id >>> 1", "the '>>>' operator")]
+    [Arguments("Matrix = new int[,] { { 1, 2 } }", "a multidimensional array initializer")]
+    [Arguments("Matrix = new[,] { { 1, 2 } }", "a multidimensional array initializer")]
+    [Arguments("Id = s.Name.AsSpan().Length", "the ref struct 'ReadOnlySpan<char>'")]
+    [Arguments("Id = \"abc\"u8.Length", "the ref struct 'ReadOnlySpan<byte>'")]
+    [Arguments("Immutable = [.. s.List]", "a collection expression of type 'ImmutableArray<int>'")]
+    [Arguments("Text = string.Join(\",\", s.Name, s.Name)", "pass an array")]
+    [Arguments("Text = string.Create(System.Globalization.CultureInfo.InvariantCulture, $\"a{s.Id}\")", "an interpolated string handler")]
+    [Arguments("Bag = new() { s.Id }", "an extension 'Add' method")]
+    [Arguments("Bag = new Bag { s.Id }", "an extension 'Add' method")]
+    [Arguments("Id = BagExtensions.Reference(s.Id)", "'Reference', which returns by reference")]
+    public async Task Syntax_that_an_expression_tree_cannot_contain_reports_AM0027(string assignment, string expected)
+    {
+        var (generated, diagnostics) = await Generate(SyntaxModels +
+            "public static partial class M { [Projectable, Updatable] public static Target Map(Source s) => new() { " + assignment + " }; }");
+
+        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0027"]);
+        await Assert.That(diagnostics.Single().GetMessage()).Contains(expected);
+        await Assert.That(diagnostics.Single().Location.SourceTree?.FilePath).IsEqualTo("CompanionCompilation.cs");
+        await Assert.That(generated).DoesNotContain("MapExpression");
+        await Assert.That(generated).Contains(" Map(global::Source s, global::Target dest)");
+    }
+
+    [Test]
+    [Arguments("Flag = s.Ids.Contains(1)")]
+    [Arguments("Text = s.Name.AsSpan().Slice(1).ToString()")]
+    [Arguments("Text = string.Join(\",\", new[] { s.Name, s.Name })")]
+    [Arguments("Text = $\"{s.Name}: {s.Id}\"")]
+    [Arguments("Map = new() { { \"a\", s.Id } }")]
+    [Arguments("Pair = new ValueTuple<int, string>(s.Id, s.Name)")]
+    [Arguments("Id = s.Pair.A")]
+    [Arguments("Any = (dynamic)s.Any")]
+    [Arguments("List = [.. s.List, 1]")]
+    [Arguments("List = s.List.Select(static x => x).ToList()")]
+    [Arguments("Matrix = new int[1, 2]")]
+    [Arguments("Id = Int32.Parse(s.Name)")]
+    [Arguments("Id = new Int32()")]
+    public async Task Syntax_that_an_expression_tree_can_contain_is_generated(string assignment)
+    {
+        var (generated, diagnostics) = await Generate(SyntaxModels +
+            "public static partial class M { [Projectable, Updatable] public static Target Map(Source s) => new() { " + assignment + " }; }");
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("MapExpression");
+    }
+
+    [Test]
+    public async Task Unsupported_syntax_of_a_helper_is_reported_where_it_is_written()
+    {
+        var (generated, diagnostics) = await Generate(SyntaxModels + """
+            public static class Helpers { public static string First(string text) => text[..1]; }
+            public static partial class M
+            {
+                [Projectable] public static Target Map(Source s) => new() { Text = Helpers.First(s.Name) };
+                [Projectable] public static Target Other(Source s) => new() { Id = s.Id };
+            }
+            """);
+
+        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0027"]);
+        var location = diagnostics.Single().Location;
+        await Assert.That(location.SourceTree!.ToString().Substring(location.SourceSpan.Start, location.SourceSpan.Length)).IsEqualTo("text[..1]");
+        await Assert.That(generated).Contains("OtherExpression");
+    }
+
+    [Test]
+    public async Task Unsupported_syntax_removes_only_the_expression_of_an_adaptation()
+    {
+        var (generated, diagnostics) = await Generate(SyntaxModels + """
+            public class Other { public string Name { get; set; } = ""; }
+            public static partial class M
+            {
+                [Adapt(typeof(Other), typeof(Target), Name = "MapOther", Generate = AdaptGeneration.Map | AdaptGeneration.Expression | AdaptGeneration.Update)]
+                public static Target Map(Source s) => new() { Id = int.TryParse(s.Name, out var n) ? n : 0 };
+            }
+            """);
+
+        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0027"]);
+        await Assert.That(generated).Contains(" MapOther(global::Other s) =>");
+        await Assert.That(generated).Contains(" MapOther(global::Other s, global::Target dest)");
+        await Assert.That(generated).DoesNotContain("Expression<global::System.Func<");
+    }
+
+    [Test]
+    [Arguments("Id = Helpers.Parse(s.Name) + Helpers.Parse(s.Name)")]
+    [Arguments("Id = Helpers.Parse(s.Name), Text = Helpers.Text(s.Any) + Helpers.Text(s.Name)")]
+    [Arguments("Id = int.TryParse(s.Name, out var n) ? n + Helpers.Parse(s.Name) : 0")]
+    [Arguments("Id = Helpers.Twice(int.TryParse(s.Name, out var n) ? n : 0)")]
+    [Arguments("Id = Helpers.Nested(s.Name) + Helpers.Nested(s.Name)")]
+    [Arguments("List = s.List.Select(n => Helpers.Parse(s.Name) + n).ToList()")]
+    public async Task Variables_declared_by_inlined_helpers_have_unique_names(string assignments)
+    {
+        var (generated, diagnostics) = await Generate(SyntaxModels + """
+            public static class Helpers
+            {
+                public static int Parse(string text) => int.TryParse(text, out int n) ? n : 0;
+                public static string Text(object value) => value is string n ? n : "";
+                public static int Twice(int value) => value + value;
+                public static int Nested(string text) => int.TryParse(text, out var n) ? n + Parse(text) : 0;
+            }
+
+            """ + "public static partial class M { [Updatable] public static Target Map(Source s) => new() { " + assignments + " }; }");
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("global::Target dest)");
+    }
+
+    [Test]
+    [Arguments("public static partial class M { [Projectable, Updatable] public static ProductDto Map(Product @event) => new() { Id = @event.Id }; }")]
+    [Arguments("public static partial class M { [Projectable, Updatable] public static ProductDto @new(Product p, int @int) => new() { Id = p.Id + @int }; }")]
+    [Arguments("public static partial class M { [Projectable, Updatable] public static ProductDto Map<@for>(Product p, @for other) where @for : struct => new() { Id = p.Id }; }")]
+    [Arguments("public static partial class @static { [Projectable, Updatable] public static ProductDto Map(Product p) => new() { Id = p.Id }; }")]
+    [Arguments("public partial class @if<@int> { public partial class @record { [Projectable, Updatable] public static ProductDto Map(Product p) => new() { Id = p.Id }; } }")]
+    [Arguments("namespace @event.@class { public static partial class M { [Projectable, Updatable] public static ProductDto Map(Product p) => new() { Id = p.Id }; } }")]
+    [Arguments("public static partial class M { [Projectable] public static List<int> Map(Product p) => p.Images.Select(Year).ToList(); private static int Year(Image @in) => @in.Taken.Year; }")]
+    [Arguments("public static partial class M { [Adapt(typeof(Image), typeof(ProductDto), Name = \"MapImage\", Generate = AdaptGeneration.Map | AdaptGeneration.Expression | AdaptGeneration.Update)] public static ProductDto Map(ProductDto @event, int @int) => new() { Url = @event.Url, Id = @int }; }")]
+    public async Task Names_that_are_keywords_are_escaped(string source)
+    {
+        var (generated, diagnostics) = await Generate(source);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("Expression<global::System.Func<");
+    }
+
+    [Test]
+    [Arguments("file static partial class M { [Projectable, Updatable] public static ProductDto Map(Product p) => new() { Id = p.Id }; }")]
+    [Arguments("file static class Outer { public static partial class M { [Projectable] public static ProductDto Map(Product p) => new() { Id = p.Id }; } }")]
+    public async Task File_local_mapper_reports_AM0021(string source)
+    {
+        var (generated, diagnostics) = await Generate(source);
+
+        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0021"]);
+        await Assert.That(diagnostics.Single().GetMessage()).Contains("'file' type");
+        await Assert.That(generated).DoesNotContain("MapExpression");
+    }
+
+    [Test]
+    public async Task File_local_helper_is_inlined_but_cannot_stay_in_generated_code()
+    {
+        var (generated, diagnostics) = await Generate("""
+            file static class Helpers
+            {
+                public static int Next(int id) => id + 1;
+                public static int Last(int id) { var last = id - 1; System.GC.KeepAlive(last); return last; }
+            }
+            public static partial class M
+            {
+                [Projectable, Updatable] public static ProductDto Map(Product p) => new() { Id = Helpers.Next(p.Id) };
+                [Projectable] public static ProductDto Other(Product p) => new() { Id = Helpers.Last(p.Id) };
+            }
+            """);
+
+        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0026"]);
+        await Assert.That(diagnostics.Single().GetMessage()).Contains("'Other'");
+        await Assert.That(diagnostics.Single().GetMessage()).Contains("declared in a 'file' type");
+        await Assert.That(generated).Contains("Id = p.Id + 1");
+    }
+
+    private const string HelperModels = """
+        public class Token { public int Id { get; set; } public string Hash { get; set; } = ""; public bool Paused { get; set; } public Token? Parent { get; set; } public List<Token> Children { get; set; } = []; }
+        public class Settings { public bool Paused { get; set; } public static Settings From(Token t) => new() { Paused = t.Paused }; }
+        public record InitSettings { public bool Paused { get; init; } public static InitSettings From(Token t) => new() { Paused = t.Paused }; }
+        public class Money { private Money(int value) => Value = value; public int Value { get; } public static Money From(int value) => new Money(value); }
+        public class Box<T> { public T? Value { get; set; } public static Box<T> Of(T value) => new() { Value = value }; }
+        public class DbFunctionAttribute : Attribute { }
+        public class Helpers
+        {
+            private static readonly string Prefix = "a";
+            public static string Block(Token t) { var text = t.Hash; System.GC.KeepAlive(text); return text; }
+            public static string Private(Token t) => Prefix + t.Hash;
+            public static string PrivateText(string text) => Prefix + text;
+            public static string Nested(string text) => Add(text) + "x";
+            private static string Add(string text) => Prefix + text;
+            public static string First(string text) => text[..1];
+            public static string Double(double value) => value switch { double.NaN => "none", _ => "some" };
+            public static int Depth(Token t) => t.Parent == null ? 0 : Depth(t.Parent) + 1;
+            public static int Marker(int id) => throw new NotSupportedException();
+            [DbFunction] public static int Mapped(int id) => id;
+        }
+        public static class StaticHelpers { public static int Marker(int id) => throw new NotSupportedException(); [DbFunction] public static int Mapped(int id) => id; }
+        public class TokenDto
+        {
+            public int Id { get; set; } public string? Text { get; set; } public Settings? Settings { get; set; } public InitSettings? Init { get; set; } public Money? Money { get; set; }
+            public Box<int>? Box { get; set; } public List<Settings>? Children { get; set; } public List<string>? Texts { get; set; }
+        }
+
+        """;
+
+    private static Task<(string Generated, Diagnostic[] Diagnostics)> GenerateToken(string assignment) => Generate(HelperModels +
+        "public static partial class M { [Projectable, Updatable] public static TokenDto Map(Token t) => new() { " + assignment + " }; }");
+
+    [Test]
+    [Arguments("Settings = Settings.From(t)", "Paused = t.Paused")]
+    [Arguments("Settings = Settings.From(t.Parent!)", "Paused = t.Parent!.Paused")]
+    [Arguments("Init = InitSettings.From(t)", "Paused = t.Paused")]
+    [Arguments("Box = Box<int>.Of(t.Id)", "Value = t.Id")]
+    [Arguments("Children = t.Children.Select(Settings.From).ToList()", "new global::Settings")]
+    public async Task Helper_of_an_ordinary_type_is_inlined_without_an_attribute(string assignment, string expected)
+    {
+        var (generated, diagnostics) = await GenerateToken(assignment);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("MapExpression");
+        await Assert.That(generated).Contains(expected);
+        await Assert.That(generated).DoesNotContain("Settings.From");
+        await Assert.That(generated).DoesNotContain(".Of(");
+    }
+
+    [Test]
+    [Arguments("Money = Money.From(t.Id)", "global::Money.From(t.Id)")]
+    [Arguments("Text = Helpers.PrivateText(t.Hash)", "global::Helpers.PrivateText(t.Hash)")]
+    [Arguments("Text = Helpers.Nested(t.Hash)", "global::Helpers.Nested(t.Hash)")]
+    [Arguments("Text = Helpers.First(t.Hash)", "global::Helpers.First(t.Hash)")]
+    [Arguments("Text = Helpers.Double(t.Id)", "global::Helpers.Double(t.Id)")]
+    [Arguments("Id = Helpers.Marker(t.Id)", "global::Helpers.Marker(t.Id)")]
+    [Arguments("Id = Helpers.Mapped(t.Id)", "global::Helpers.Mapped(t.Id)")]
+    [Arguments("Id = StaticHelpers.Marker(t.Id)", "global::StaticHelpers.Marker(t.Id)")]
+    [Arguments("Id = StaticHelpers.Mapped(t.Id)", "global::StaticHelpers.Mapped(t.Id)")]
+    public async Task Helper_whose_body_cannot_be_used_stays_a_call(string assignment, string expected)
+    {
+        var (generated, diagnostics) = await GenerateToken(assignment);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("MapExpression");
+        await Assert.That(generated).Contains(expected);
+    }
+
+    [Test]
+    [Arguments("Text = Helpers.Block(t)", "'Helpers.Block' with a whole 'Token'", "Helpers.Block(t)")]
+    [Arguments("Text = Helpers.Block(t.Parent!)", "'Helpers.Block' with a whole 'Token'", "Helpers.Block(t.Parent!)")]
+    [Arguments("Text = Helpers.Private(t)", "'Helpers.Private' with a whole 'Token'", "Helpers.Private(t)")]
+    [Arguments("Id = Helpers.Depth(t)", "'Helpers.Depth' with a whole 'Token'", "Helpers.Depth(t)")]
+    [Arguments("Texts = t.Children.Select(Helpers.Block).ToList()", "'Helpers.Block' with a whole 'Token'", "Helpers.Block")]
+    [Arguments("Texts = t.Children.Select(c => Helpers.Private(c)).ToList()", "'Helpers.Private' with a whole 'Token'", "Helpers.Private(c)")]
+    public async Task Call_that_receives_a_whole_object_reports_AM0028(string assignment, string message, string code)
+    {
+        var (generated, diagnostics) = await GenerateToken(assignment);
+
+        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0028"]);
+        var diagnostic = diagnostics.Single();
+        await Assert.That(diagnostic.GetMessage()).Contains(message);
+        await Assert.That(diagnostic.Location.SourceTree!.ToString().Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length)).IsEqualTo(code);
+        await Assert.That(generated).Contains("MapExpression");
+    }
+
+    [Test]
+    public async Task Extra_parameters_and_update_methods_do_not_report_AM0028()
+    {
+        var (generated, diagnostics) = await Generate(HelperModels + """
+            public static partial class M
+            {
+                [Projectable] public static TokenDto Map(Token t, Token options) => new() { Id = t.Id, Text = Helpers.Block(options) };
+                [Updatable] public static TokenDto Update(Token t) => new() { Text = Helpers.Block(t) };
+            }
+            """);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("Helpers.Block(options)");
+        await Assert.That(generated).Contains("Helpers.Block(t)");
+    }
+
+    [Test]
+    public async Task Adaptation_inlines_helpers_of_ordinary_types()
+    {
+        var (generated, diagnostics) = await GenerateAdaptedToken("Settings = Settings.From(t)");
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(generated).Contains("Expression<global::System.Func<global::Other, global::TokenDto>> MapOther()");
+    }
+
+    [Test]
+    [Arguments("Text = Helpers.Private(t)")]
+    [Arguments("Text = Helpers.Block(t)")]
+    public async Task Adaptation_reports_a_call_that_does_not_accept_the_adapted_type(string assignment)
+    {
+        var (generated, diagnostics) = await GenerateAdaptedToken(assignment);
+
+        await Assert.That(diagnostics.Select(d => d.Id)).IsEquivalentTo(["AM0015"]);
+        await Assert.That(diagnostics.Single().GetMessage()).Contains("does not accept 'Other'");
+        await Assert.That(generated).DoesNotContain("MapOther");
+    }
+
+    private static Task<(string Generated, Diagnostic[] Diagnostics)> GenerateAdaptedToken(string assignment) => Generate(HelperModels + """
+        public class Other { public string Hash { get; set; } = ""; public bool Paused { get; set; } }
+        public static partial class M
+        {
+            [Adapt(typeof(Other), typeof(TokenDto), Name = "MapOther", Generate = AdaptGeneration.Map | AdaptGeneration.Expression | AdaptGeneration.Update)]
+            public static TokenDto Map(Token t) => new() { 
+        """ + assignment + " }; }");
+
     private static async Task<(string Generated, Diagnostic[] Diagnostics)> Generate(
         string source, LanguageVersion version = LanguageVersion.Latest)
     {

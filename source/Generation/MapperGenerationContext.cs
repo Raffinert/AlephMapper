@@ -1,3 +1,4 @@
+using AlephMapper.Diagnostics;
 using AlephMapper.Models;
 using AlephMapper.SyntaxRewriters;
 using Microsoft.CodeAnalysis;
@@ -29,7 +30,12 @@ internal sealed class MapperGenerationContext(
 
     public ImmutableArray<GenerationDiagnostic> GetDiagnostics() => Diagnostics.ToImmutableArray();
 
-    public void ReportDiagnostic(Diagnostic diagnostic) => Diagnostics.Add(GenerationDiagnostic.From(diagnostic));
+    public void ReportDiagnostic(Diagnostic diagnostic)
+    {
+        var reported = GenerationDiagnostic.From(diagnostic);
+        // The body cannot be used for any companion of the mapping, so one warning is enough.
+        if (reported.Id != DiagnosticDescriptors.UnsupportedMappingMethod.Id || !Diagnostics.Contains(reported)) Diagnostics.Add(reported);
+    }
 
     public void AddUsings(IEnumerable<string> usingDirectives)
     {

@@ -218,12 +218,39 @@ public static class DiagnosticDescriptors
 
     public static readonly DiagnosticDescriptor InaccessibleInlinedMember = new(
         "AM0026",
-        "Inlined code uses an inaccessible member",
-        "Companion generation for '{0}' skipped: the code of an inlined helper uses '{1}', which is not accessible from '{2}'",
+        "Generated code cannot use a member",
+        "Companion generation for '{0}' skipped: it uses '{1}', which is declared in a 'file' type, so the generated file cannot use it",
         "AlephMapper",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
         helpLinkUri: DiagnosticDocsUrl + "am0026");
+
+    public static readonly DiagnosticDescriptor UnsupportedExpressionTreeSyntax = new(
+        "AM0027",
+        "Syntax is not supported in expression trees",
+        "Expression generation for '{0}' skipped: an expression tree cannot contain {1}",
+        "AlephMapper",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        helpLinkUri: DiagnosticDocsUrl + "am0027");
+
+    public static readonly DiagnosticDescriptor OpaqueHelperCall = new(
+        "AM0028",
+        "Helper that receives a whole object is not inlined",
+        "The expression for '{0}' calls '{1}' with a whole '{2}', because the helper cannot be inlined: EF Core reads all columns of '{2}' and cannot translate the call",
+        "AlephMapper",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        helpLinkUri: DiagnosticDocsUrl + "am0028");
+
+    public static readonly DiagnosticDescriptor OpaqueProperty = new(
+        "AM0029",
+        "Calculated property is not inlined",
+        "The expression for '{0}' reads '{1}', which is calculated in C# and cannot be inlined: EF Core loads the whole '{2}' to calculate it",
+        "AlephMapper",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        helpLinkUri: DiagnosticDocsUrl + "am0029");
 
     public static DiagnosticDescriptor? GetById(string id) => id switch
     {
@@ -253,6 +280,9 @@ public static class DiagnosticDescriptors
         "AM0024" => InvalidGeneratedName,
         "AM0025" => UnsupportedMappingMethod,
         "AM0026" => InaccessibleInlinedMember,
+        "AM0027" => UnsupportedExpressionTreeSyntax,
+        "AM0028" => OpaqueHelperCall,
+        "AM0029" => OpaqueProperty,
         _ => null
     };
 }

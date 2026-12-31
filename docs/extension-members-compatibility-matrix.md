@@ -1,7 +1,7 @@
 # Extension member compatibility matrix
 
 Scope: readable source-generated projection/inlining for C# 14 instance extension
-methods and getter-only expression properties, plus update/adaptation companions
+methods and getter-only properties, plus update/adaptation companions
 for instance methods. Generated companions are static members of the outer partial
 class. Extension properties remain projection-only. This is not full ExpressiveSharp parity.
 
@@ -24,6 +24,9 @@ Evidence: [generator tests](../tests/AlephMapper.Tests/ExtensionMemberTests.cs),
 | Nested receivers and composite return precedence | Correct path and grouping | Pass | Pass | Not asserted | Nested mapper, scalar fixtures |
 | Switch bodies and guards | Existing switch lowering | Pass | Pass | Pass | Label/ToDto plus full PR56 regression suite |
 | `Select(Map)` with extension properties in helper | Existing method-group expansion | Pass | Pass | Not asserted | Group mapper; classic generated mapper snapshots unchanged |
+| Bodies `{ return ...; }`, `get { ... }`, variables and early returns | Same as classic mappings | Pass | Pass | Not asserted | CSharp14_extension_factories_compile_and_match_source |
+| Optional parameters | Factory requires them; an omitted argument of a helper gets its default | Pass | Pass | Not asserted | Same |
+| Method whose body cannot be used, or from another assembly | Stays a call, like a classic helper | Pass | Pass | N/A | Same; Helper_of_a_referenced_project_is_handled_like_a_helper_of_an_assembly |
 | Bound extension method group | Skip companion; use explicit lambda | Pass | N/A | N/A | AM0020; Bound_extension_method_groups_report_diagnostic |
 | Ignore / Rewrite null strategy | Existing behavior plus receiver conversion | Pass | Pass | Not asserted | Nested receivers and Base/Derived hidden member regression |
 | None null strategy | Skip expression | Pass | N/A | N/A | AM0017; NullConditional_None_keeps_its_diagnostic_for_extension_members |
@@ -40,10 +43,10 @@ Evidence: [generator tests](../tests/AlephMapper.Tests/ExtensionMemberTests.cs),
 | `[Updatable]` on scalar/value-type return | No update companion; AM0001 | Covered | N/A | N/A | Unsupported_scalar_extension_update_reports_value_type_diagnostic |
 | Computed extension property | Projection-only; update/adaptation not accepted | As designed | N/A | N/A | `[Updatable]` and `[Adapt]` attribute targets exclude properties |
 | Generic blocks/methods | No assumed generic substitution | Pass method fixture | N/A | N/A | AM0020 |
-| Optional/params/ref args, ref-like receiver, ref returns | Explicit unsupported reason | Tested optional | N/A | N/A | AM0020; remaining shapes symbol-validated, no exhaustive test claim |
-| Block/accessor bodies, static extension members | Skip affected companion | Pass | N/A | N/A | AM0020; unsupported-member matrix |
+| Ref args, ref-like receiver, ref returns | Explicit unsupported reason | Tested ref | N/A | N/A | AM0020; remaining shapes symbol-validated, no exhaustive test claim |
+| Loops, changed variables, static extension members | Skip affected companion | Pass | N/A | N/A | AM0020; unsupported-member matrix |
 | Query syntax / block or async lambda | Use LINQ method syntax / expression lambda | Pass query/block fixtures | N/A | N/A | AM0020; prevents range-variable capture or invalid expression trees |
-| Cross-assembly source body expansion | Not attempted | N/A | N/A | N/A | Source body required; unexpandable dependency AM0020 |
+| Cross-assembly source body expansion | Not attempted | N/A | N/A | N/A | Source body required; a method stays a call, a property reports AM0020 |
 
 Matrix reports test evidence instead of a marketing parity percentage. Receiver
 and argument evaluation may be repeated, skipped or reordered by the existing
@@ -63,7 +66,7 @@ unsupported. Individual IDE versions were not separately tested.
 
 Conceptual inventory: [ExpressiveSharp guide](https://github.com/EFNext/ExpressiveSharp/blob/main/docs/guide/extension-members.md)
 and [reference tests](https://github.com/EFNext/ExpressiveSharp/blob/main/tests/ExpressiveSharp.Generator.Tests/ExpressiveGenerator/ExtensionMemberTests.cs).
-Upstream test code was not copied or executed. Block-body lowering, interceptors,
+Upstream test code was not copied or executed. Interceptors,
 ExpressiveFor and cross-assembly source reuse remain outside scope.
 
 CSharp14 rejects nameof(extensionMember) in original source (CS9316); this is a

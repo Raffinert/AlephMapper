@@ -1,6 +1,7 @@
 ﻿using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using System.Linq;
 using static Microsoft.CodeAnalysis.CSharp.SyntaxFactory;
 
 namespace AlephMapper.SyntaxRewriters;
@@ -12,7 +13,7 @@ internal sealed partial class InliningResolver
         var rewritten = (ObjectCreationExpressionSyntax)base.VisitObjectCreationExpression(node)!;
         if (CanQuerySemanticModel(node) && model.GetTypeInfo(node).Type is { } typeSymbol)
         {
-            var typeName = TypeName(typeSymbol, NullableAnnotation.NotAnnotated);
+            var typeName = CreatedTypeName(typeSymbol);
             rewritten = rewritten.WithType(ParseTypeName(typeName).WithTriviaFrom(rewritten.Type));
             ReportInaccessible(model.GetSymbolInfo(node).Symbol);
         }
@@ -34,7 +35,7 @@ internal sealed partial class InliningResolver
             : null;
         var type = typeSymbol == null
             ? null
-            : TypeName(typeSymbol, NullableAnnotation.NotAnnotated);
+            : CreatedTypeName(typeSymbol);
 
         if (type == null)
         {
@@ -64,6 +65,12 @@ internal sealed partial class InliningResolver
             ? objectCreation.WithAdditionalAnnotations(new SyntaxAnnotation(InlinedReturnCreationAnnotation))
             : objectCreation;
     }
+
+    /// <summary>Returns the name of a type after <c>new</c>, where a tuple type cannot be written as <c>(int, string)</c>.</summary>
+    private string CreatedTypeName(ITypeSymbol type) =>
+        type is INamedTypeSymbol { IsTupleType: true } tuple
+            ? "global::System.ValueTuple<" + string.Join(", ", (tuple.TupleUnderlyingType ?? tuple).TypeArguments.Select(argument => TypeName(argument))) + ">"
+            : TypeName(type, NullableAnnotation.NotAnnotated);
 
     private bool IsAnnotatedReturnCreation(ExpressionSyntax expression)
     {

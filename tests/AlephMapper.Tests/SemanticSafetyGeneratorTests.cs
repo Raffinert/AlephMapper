@@ -352,9 +352,10 @@ public class SemanticSafetyGeneratorTests
     }
 
     [Test]
-    [Arguments("value switch { 1 => throw new System.Exception(), _ => 0 }")]
-    [Arguments("value is int x ? x : 0")]
-    [Arguments("value switch { var x => x }")]
+    [Arguments("value switch { 1 => 1 }")]
+    [Arguments("value switch { > 0 => 1, 0 => 2 }")]
+    [Arguments("int.Parse(value.ToString()) is var x ? x : 0")]
+    [Arguments("new System.Func<int, int>(_ => throw new System.Exception())(value)")]
     public async Task Unrepresentable_expression_shapes_report_AM0019(string expression)
     {
         var (result, compilation) = await GenerateAndCompile("using AlephMapper; public static partial class Mapper { [Projectable] public static int Map(int value) => " + expression + "; }");
@@ -585,7 +586,10 @@ public class SemanticSafetyGeneratorTests
         await Assert.That(DiagnosticDescriptors.GetById("AM0024")).IsEqualTo(DiagnosticDescriptors.InvalidGeneratedName);
         await Assert.That(DiagnosticDescriptors.GetById("AM0025")).IsEqualTo(DiagnosticDescriptors.UnsupportedMappingMethod);
         await Assert.That(DiagnosticDescriptors.GetById("AM0026")).IsNotNull();
-        await Assert.That(DiagnosticDescriptors.GetById("AM0027")).IsNull();
+        await Assert.That(DiagnosticDescriptors.GetById("AM0027")).IsNotNull();
+        await Assert.That(DiagnosticDescriptors.GetById("AM0028")).IsNotNull();
+        await Assert.That(DiagnosticDescriptors.GetById("AM0029")).IsEqualTo(DiagnosticDescriptors.OpaqueProperty);
+        await Assert.That(DiagnosticDescriptors.GetById("AM0030")).IsNull();
     }
 
     private static async Task<GeneratorRunResult> Generate(string source) =>

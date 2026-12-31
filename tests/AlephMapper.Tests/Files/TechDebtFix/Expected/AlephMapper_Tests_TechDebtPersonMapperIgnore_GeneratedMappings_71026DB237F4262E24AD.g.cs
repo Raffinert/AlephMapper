@@ -23,6 +23,6 @@ partial class TechDebtPersonMapperIgnore
         person => new global::AlephMapper.Tests.TechDebtTestPersonDto
         {
             Name = person.Name,
-            AddressStr = person.Address.FormattedAddress ?? "No Address"
+            AddressStr = $"{person.Address.Street}, {person.Address.City}" ?? "No Address"
         };
 }

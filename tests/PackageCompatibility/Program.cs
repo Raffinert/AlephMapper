@@ -9,7 +9,9 @@ public class Source
 }
 public class OtherSource { public string Name { get; set; } = ""; public int Number { get; set; } }
 public class Destination { public string Name { get; set; } = ""; public int Number { get; set; } }
+public class Shape { public int Width { get; set; } public int? Height { get; set; } public int Area => Width * (Height ?? 0); }
 public class OtherDestination { public string Name { get; set; } = ""; public int Number { get; set; } }
+public class Lookup { public int Key { get; set; } public Lookup? Next { get; set; } public Dictionary<int, string> Names { get; set; } = []; }
 public class Animal { public int Score { get; set; } }
 public class Dog : Animal { }
 
@@ -66,6 +68,18 @@ public static partial class Mapper
     private static int Twice(int n) => n + n;
     [Projectable] public static int ClassicExtension(this int n) => n * 3;
     [Projectable] public static int ThroughClassic(Source value) => value.Number.ClassicExtension();
+    [Projectable] public static int CalculatedProperty(Shape value) => value.Area + 1;
+    [Projectable] public static int Block(Shape value)
+    {
+        if (value.Width < 0) throw new ArgumentException("Width");
+        var height = value.Height;
+        if (height is not { } known) return -1;
+        return known + value.Width;
+    }
+    [Projectable] public static string LookUp(Lookup? value) =>
+        value?.Next?.Names.GetValueOrDefault(value.Key) ?? "none";
+    [Updatable(Ignore = new[] { nameof(Destination.Name) })]
+    public static Destination Partial(Source source) => new() { Name = source.Name, Number = source.Number };
     [Projectable] public static int NonExhaustive(int value) => value switch { 1 => 1 };
 }
 
@@ -74,7 +88,7 @@ public static partial class UnsupportedExtensionMapper
 {
     extension(int value)
     {
-        [Projectable] public int BlockGetter { get { return value; } }
+        [Projectable] public int LoopGetter { get { var sum = 0; while (sum < value) sum++; return sum; } }
     }
 }
 
@@ -142,6 +156,24 @@ public static class Program
             Equal(otherDestination.Number, n);
 #endif
         }
+        var kept = new Destination { Name = "Kept" };
+        Mapper.Partial(new Source { Name = "New", Number = 4 }, kept);
+        Equal(kept.Name, "Kept");
+        Equal(kept.Number, 4);
+        foreach (var shape in new[] { new Shape { Width = 2, Height = 3 }, new Shape { Width = 2 } })
+        {
+            Equal(Mapper.CalculatedPropertyExpression().Compile()(shape), Mapper.CalculatedProperty(shape));
+            Equal(Mapper.BlockExpression().Compile()(shape), Mapper.Block(shape));
+        }
+        try
+        {
+            Mapper.BlockExpression().Compile()(new Shape { Width = -1 });
+            throw new InvalidOperationException("Expected ArgumentException");
+        }
+        catch (ArgumentException) { }
+        var lookup = new Lookup { Key = 1, Next = new Lookup { Names = { [1] = "one" } } };
+        foreach (var value in new[] { null, lookup, new Lookup(), new Lookup { Key = 2, Next = lookup.Next } })
+            Equal(Mapper.LookUpExpression().Compile()(value), Mapper.LookUp(value));
         Equal(Mapper.GradeExpression().Compile()(null), Mapper.Grade(null));
         Equal(Mapper.PropertyExpression().Compile()(null), Mapper.Property(null));
         foreach (var value in new Animal?[] { null, new Animal { Score = 1 }, new Dog { Score = 4 } })

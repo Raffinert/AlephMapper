@@ -34,6 +34,14 @@ public class ExtensionMemberTests
     [Test]
     [Arguments("public int Double => n*2;", "DoubleExpression().Compile()(3) == 6")]
     [Arguments("public int Scale(int factor) => n*factor;", "ScaleExpression(4).Compile()(3) == 12")]
+    [Arguments("public int Double { get { return n*2; } }", "DoubleExpression().Compile()(3) == 6")]
+    [Arguments("public int Double { get => n*2; }", "DoubleExpression().Compile()(3) == 6")]
+    [Arguments("public int Double() { return n*2; }", "DoubleExpression().Compile()(3) == 6")]
+    [Arguments("public int Double() { if (n < 0) return 0; var factor = 2; return n*factor; }", "DoubleExpression().Compile()(3) == 6 && DoubleExpression().Compile()(-3) == 0")]
+    [Arguments("public int Scale(int factor = 4) => n*factor;", "ScaleExpression(5).Compile()(3) == 15")]
+    [Arguments("public int Twice() => n.Scale() + n.Scale(3); public int Scale(int factor = 4) => n*factor;", "TwiceExpression().Compile()(3) == 21")]
+    [Arguments("public int Total() => n.Sum() + n.Sum(1, 2); public int Sum(params int[] more) => n + more.Length;", "TotalExpression().Compile()(3) == 8")]
+    [Arguments("public int Total() => n.Loop(); public int Loop() { var x = n; x++; return x; }", "TotalExpression().Compile()(3) == 4")]
     public async Task CSharp14_extension_factories_compile_and_match_source(string declaration, string check)
     {
         var source = "using AlephMapper; using System.Linq; public static partial class Ext { extension(int n) { [Projectable] " + declaration + " } public static bool Check() => " + check + "; }";
@@ -48,10 +56,9 @@ public class ExtensionMemberTests
     }
 
     [Test]
-    [Arguments("public int Value { get { return n; } }")]
-    [Arguments("public int Value() { return n; }")]
+    [Arguments("public int Value() { var x = n; x++; return x; }")]
+    [Arguments("public int Value(ref int x) => n+x;")]
     [Arguments("public static int Value => 3;")]
-    [Arguments("public int Value(int x = 1) => n+x;")]
     [Arguments("public T Value<T>(T x) => x;")]
     [Arguments("public int Value() => System.Linq.Enumerable.Sum(new[]{n}, x => { return x; });")]
     [Arguments("public System.Collections.Generic.IEnumerable<int> Value => from x in new[]{1} select x+n;")]

@@ -65,6 +65,16 @@ internal static class NullConditionalAnalyzer
     /// </summary>
     public static bool IsNeverNull(ITypeSymbol? type) => type is { IsValueType: true } && !IsNullableValueType(type);
 
+    /// <summary>
+    /// Returns whether the expression is a call of a LINQ operator that returns a sequence or a collection, such as
+    /// <c>Select</c>. It is never null, so <c>?.</c> after it has no effect.
+    /// </summary>
+    public static bool IsNeverNullSequence(ExpressionSyntax expression, SemanticModel model) =>
+        expression is InvocationExpressionSyntax &&
+        model.GetSymbolInfo(expression).Symbol is IMethodSymbol { Name: not ("AsEnumerable" or "AsQueryable") } method &&
+        method.ContainingType.ToDisplayString() is "System.Linq.Enumerable" or "System.Linq.Queryable" &&
+        method.OriginalDefinition.ReturnType is IArrayTypeSymbol or INamedTypeSymbol { IsReferenceType: true };
+
     public static bool IsNullableValueType(ITypeSymbol? type) =>
         type?.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
 
@@ -133,6 +143,7 @@ internal static class NullConditionalAnalyzer
             model.GetSymbolInfo(expression).Symbol is (IPropertySymbol or IFieldSymbol) and { ContainingType: { } type } member &&
             !RoslynCompatibility.IsExtensionType(type) &&
             !IsHasValue(member) &&
+            !(member is IPropertySymbol property && ComputedProperty.IsComputed(property)) &&
             (type.SpecialType == SpecialType.System_String ||
              !type.AllInterfaces.Any(static @interface => @interface.SpecialType == SpecialType.System_Collections_IEnumerable));
     }

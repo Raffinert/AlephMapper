@@ -46,7 +46,7 @@ internal sealed class AdaptedDestinationRewriter : CSharpSyntaxRewriter
     }
 
     public static ExpressionSyntax Rewrite(
-        ExpressionSyntax originalBody,
+        SyntaxNode originalBody,
         ExpressionSyntax bodyToRewrite,
         SemanticModel semanticModel,
         ITypeSymbol originalDestinationType,
@@ -193,12 +193,12 @@ internal sealed class AdaptedDestinationRewriter : CSharpSyntaxRewriter
 
     public override SyntaxNode VisitSimpleLambdaExpression(SimpleLambdaExpressionSyntax node)
     {
-        return VisitLambdaWithoutOuterExpectedType(node, base.VisitSimpleLambdaExpression);
+        return VisitWithoutOuterExpectedType(node, base.VisitSimpleLambdaExpression);
     }
 
     public override SyntaxNode VisitParenthesizedLambdaExpression(ParenthesizedLambdaExpressionSyntax node)
     {
-        return VisitLambdaWithoutOuterExpectedType(node, base.VisitParenthesizedLambdaExpression);
+        return VisitWithoutOuterExpectedType(node, base.VisitParenthesizedLambdaExpression);
     }
 
     public override SyntaxNode VisitImplicitObjectCreationExpression(ImplicitObjectCreationExpressionSyntax node)
@@ -319,8 +319,24 @@ internal sealed class AdaptedDestinationRewriter : CSharpSyntaxRewriter
         return candidates;
     }
 
-    private T VisitLambdaWithoutOuterExpectedType<T>(T node, Func<T, SyntaxNode?> visit)
-        where T : LambdaExpressionSyntax
+    // The member that receives the value says nothing about an argument or an exception.
+    public override SyntaxNode VisitArgument(ArgumentSyntax node) => VisitWithoutOuterExpectedType(node, base.VisitArgument);
+
+    public override SyntaxNode VisitThrowExpression(ThrowExpressionSyntax node) => VisitWithoutOuterExpectedType(node, base.VisitThrowExpression);
+
+    public override SyntaxNode VisitGenericName(GenericNameSyntax node)
+    {
+        var rewritten = (GenericNameSyntax)base.VisitGenericName(node)!;
+        // Throw<TDestination>(...) replaces a 'throw' that takes the place of the created object.
+        return node.Identifier.ValueText == nameof(ExpressionThrow.Throw) && node.TypeArgumentList.Arguments.Count == 1 &&
+               _originalDestinationTypeTexts.Contains(node.TypeArgumentList.Arguments[0].ToString())
+            ? rewritten.WithTypeArgumentList(SyntaxFactory.TypeArgumentList(SyntaxFactory.SingletonSeparatedList(
+                SyntaxFactory.ParseTypeName(GetCastTypeName(_adaptedDestinationTypeSymbol)))))
+            : rewritten;
+    }
+
+    private T VisitWithoutOuterExpectedType<T>(T node, Func<T, SyntaxNode?> visit)
+        where T : SyntaxNode
     {
         if (_expectedExpressionTypeStack.Count == 0)
         {

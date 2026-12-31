@@ -19,6 +19,7 @@ namespace AlephMapper.CodeGenerators;
 internal sealed class UpdatableMethodGenerator(
     IReadOnlyList<string> sourceParamNames,
     CollectionPropertiesPolicy collectionPolicy,
+    IReadOnlyCollection<string> ignoredMembers,
     NullablePolicy nullablePolicy)
 {
     private const string Indent = "    ";
@@ -102,14 +103,16 @@ internal sealed class UpdatableMethodGenerator(
                 return;
 
             case ObjectCreationExpressionSyntax creation:
-                if (!CanUpdateInPlace(creation, destinationType, out var reason))
+                if (!CanUpdateInPlace(creation, destinationType, ignoredMembers, out var reason))
                 {
                     Fail(reason);
                     return;
                 }
 
                 // A derived type created for a base-typed destination must be created by the mapping's own expression.
-                EmitInPlaceUpdate(creation, destPrefix, destinationType, indent, createWithExpression: !CreatesType(creation, destinationType));
+                // Ignored members are set only when the destination is created.
+                EmitInPlaceUpdate(creation, destPrefix, destinationType, indent,
+                    createWithExpression: !CreatesType(creation, destinationType) || ignoredMembers.Count > 0, isRoot: true);
                 return;
 
             default:
@@ -152,7 +155,7 @@ internal sealed class UpdatableMethodGenerator(
     /// Emits the update of an object that is created with an object initializer:
     /// ensures the target exists, then updates every initialized member.
     /// </summary>
-    private void EmitInPlaceUpdate(ObjectCreationExpressionSyntax creation, string path, ITypeSymbol? type, string indent, bool createWithExpression = false)
+    private void EmitInPlaceUpdate(ObjectCreationExpressionSyntax creation, string path, ITypeSymbol? type, string indent, bool createWithExpression = false, bool isRoot = false)
     {
         var memberIndent = indent;
         var closeElse = false;
@@ -185,7 +188,7 @@ internal sealed class UpdatableMethodGenerator(
 
         if (creation.Initializer != null)
         {
-            EmitInitializerMembers(creation.Initializer, path, type, memberIndent);
+            EmitInitializerMembers(creation.Initializer, path, type, memberIndent, isRoot ? ignoredMembers : []);
         }
 
         if (closeElse)
@@ -194,7 +197,8 @@ internal sealed class UpdatableMethodGenerator(
         }
     }
 
-    private void EmitInitializerMembers(InitializerExpressionSyntax initializer, string path, ITypeSymbol? type, string indent)
+    private void EmitInitializerMembers(InitializerExpressionSyntax initializer, string path, ITypeSymbol? type, string indent,
+        IReadOnlyCollection<string> ignored)
     {
         foreach (var expression in initializer.Expressions)
         {
@@ -208,6 +212,7 @@ internal sealed class UpdatableMethodGenerator(
             {
                 case IdentifierNameSyntax identifier:
                     var memberName = identifier.Identifier.ValueText;
+                    if (ignored.Contains(memberName)) continue;
                     var member = FindMember(type, memberName);
                     if (member == null && type is INamedTypeSymbol { TypeKind: not TypeKind.Error })
                     {
@@ -295,7 +300,7 @@ internal sealed class UpdatableMethodGenerator(
     private bool WillUpdateInPlace(ObjectCreationExpressionSyntax creation, ITypeSymbol? memberType) =>
         memberType is { IsReferenceType: true }
         && CreatesType(creation, memberType)
-        && CanUpdateInPlace(creation, memberType, out _);
+        && CanUpdateInPlace(creation, memberType, [], out _);
 
     private bool CreatesType(ObjectCreationExpressionSyntax creation, ITypeSymbol type) =>
         string.Equals(creation.Type.WithoutTrivia().ToString(), GetTypeName(type), StringComparison.Ordinal);
@@ -316,7 +321,7 @@ internal sealed class UpdatableMethodGenerator(
         // `Member = { ... }` mutates the instance the destination already holds, so the update does the same.
         if (initializer.IsKind(SyntaxKind.ObjectInitializerExpression))
         {
-            EmitInitializerMembers(initializer, path, memberType, indent);
+            EmitInitializerMembers(initializer, path, memberType, indent, []);
             return;
         }
 
@@ -327,7 +332,7 @@ internal sealed class UpdatableMethodGenerator(
     /// An object creation can be applied member by member to an existing instance only when every piece of
     /// state it sets is reachable after construction: no constructor arguments and only writable members.
     /// </summary>
-    private bool CanUpdateInPlace(ObjectCreationExpressionSyntax creation, ITypeSymbol? type, out string reason)
+    private bool CanUpdateInPlace(ObjectCreationExpressionSyntax creation, ITypeSymbol? type, IReadOnlyCollection<string> ignored, out string reason)
     {
         if (creation.ArgumentList is { Arguments.Count: > 0 })
         {
@@ -349,6 +354,7 @@ internal sealed class UpdatableMethodGenerator(
                 return false;
             }
 
+            if (ignored.Contains(identifier.Identifier.ValueText)) continue;
             var member = FindMember(type, identifier.Identifier.ValueText);
             if (IsSkippedCollection(member?.Type))
             {

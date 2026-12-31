@@ -37,15 +37,21 @@ internal static class CompanionDiagnostics
 
         return inliner.CircularReferences.Any()
             ? Diagnostic.Create(circularDescriptor, mapping.MethodSymbol.Locations.FirstOrDefault(), mapping.MethodSymbol.Name)
-            : FindInaccessibleMember(inliner, mapping);
+            : FindBodyProblem(inliner, mapping);
     }
 
-    /// <summary>Finds a member that an inlined helper can use, but the mapper that inlines it cannot.</summary>
-    public static Diagnostic? FindInaccessibleMember(InliningResolver inliner, MappingAnalysis mapping) =>
+    /// <summary>
+    /// Finds a member that the original code can use, but the generated code cannot, or a variable that cannot be
+    /// replaced with its value.
+    /// </summary>
+    public static Diagnostic? FindBodyProblem(InliningResolver inliner, MappingAnalysis mapping) =>
         inliner.InaccessibleMembers.FirstOrDefault() is { } member
             ? Diagnostic.Create(DiagnosticDescriptors.InaccessibleInlinedMember, mapping.MemberSymbol.Locations.FirstOrDefault(),
-                mapping.Name, member.ToDisplayString(), mapping.ContainingType.ToDisplayString())
-            : null;
+                mapping.Name, member.ToDisplayString())
+            : inliner.UnsupportedVariables.Count > 0
+                ? Diagnostic.Create(DiagnosticDescriptors.UnsupportedMappingMethod, inliner.UnsupportedVariables[0].Location, mapping.Name,
+                    $"the variable '{inliner.UnsupportedVariables[0].Name}' {inliner.UnsupportedVariables[0].Reason}")
+                : null;
 
     /// <summary>Finds code that cannot be lowered without changing its behavior.</summary>
     public static Diagnostic? FindLoweringProblem(InliningResolver inliner, MappingAnalysis mapping)
@@ -60,6 +66,38 @@ internal static class CompanionDiagnostics
             ? Diagnostic.Create(DiagnosticDescriptors.UnsafeNullConditionalReceiver,
                 unsafeReceiver.Location, mapping.MethodSymbol.Name, unsafeReceiver.Expression.ToString())
             : null;
+    }
+
+    /// <summary>Finds code that is valid in the mapping method, but not in an expression tree.</summary>
+    public static Diagnostic? FindUnsupportedSyntax(InliningResolver inliner, MappingAnalysis mapping) =>
+        inliner.UnsupportedSyntax.Count == 0
+            ? null
+            : Diagnostic.Create(DiagnosticDescriptors.UnsupportedExpressionTreeSyntax,
+                inliner.UnsupportedSyntax[0].Location, mapping.Name, inliner.UnsupportedSyntax[0].Description);
+
+    /// <summary>Finds a call that stays in an adapted mapping, but does not accept the adapted type.</summary>
+    public static Diagnostic? FindIncompatibleCall(InliningResolver inliner, MappingAnalysis mapping) =>
+        inliner.IncompatibleCalls.Count == 0
+            ? null
+            : Diagnostic.Create(DiagnosticDescriptors.AdaptRebindingFailed,
+                inliner.IncompatibleCalls[0].Location, mapping.Name, inliner.IncompatibleCalls[0].Reason);
+
+    /// <summary>Warns about calls in a generated expression that hide which members of the source are read.</summary>
+    public static void ReportOpaqueCalls(InliningResolver inliner, MappingAnalysis mapping, MapperGenerationContext context)
+    {
+        // The rewriter can visit a call more than once.
+        foreach (var call in inliner.OpaqueCalls.GroupBy(static call => call.Location).Select(static calls => calls.First()))
+            context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.OpaqueHelperCall, call.Location, mapping.Name,
+                call.Method.ContainingType.Name + "." + call.Method.Name, call.ArgumentType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+        ReportOpaqueProperties(inliner, mapping, context);
+    }
+
+    /// <summary>Warns about calculated properties in a generated expression.</summary>
+    private static void ReportOpaqueProperties(InliningResolver inliner, MappingAnalysis mapping, MapperGenerationContext context)
+    {
+        foreach (var use in inliner.OpaqueProperties.GroupBy(static use => use.Location).Select(static uses => uses.First()))
+            context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.OpaqueProperty, use.Location, mapping.Name,
+                use.Property.ContainingType.Name + "." + use.Property.Name, use.Property.ContainingType.Name));
     }
 
     /// <summary>Finds a preserved <c>?.</c>, which an expression tree does not support.</summary>

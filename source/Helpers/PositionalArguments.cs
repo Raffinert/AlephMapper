@@ -146,14 +146,9 @@ internal static class PositionalArguments
         return name is null
             ? argument
             : argument.WithoutTrivia()
-                .WithNameColon(NameColon(IdentifierName(EscapedIdentifier(name)))
+                .WithNameColon(NameColon(IdentifierName(IdentifierNames.Token(name)))
                     .WithColonToken(Token(SyntaxKind.ColonToken).WithTrailingTrivia(Space)));
     }
-
-    private static SyntaxToken EscapedIdentifier(string name) =>
-        SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None
-            ? Identifier(name)
-            : VerbatimIdentifier(default, name, name, default);
 
     private static TypeSyntax ParameterType(IParameterSymbol parameter, NullablePolicy nullablePolicy)
     {
@@ -170,7 +165,8 @@ internal static class PositionalArguments
         return -1;
     }
 
-    private static bool TryCreateDefaultValue(IParameterSymbol parameter, NullablePolicy nullablePolicy, out ExpressionSyntax value)
+    /// <summary>Writes the default value of an optional parameter.</summary>
+    public static bool TryCreateDefaultValue(IParameterSymbol parameter, NullablePolicy nullablePolicy, out ExpressionSyntax value)
     {
         value = null!;
         // Caller info is supplied by the compiler from the call site and is not the declared default.

@@ -46,7 +46,7 @@ public class ReferencedProjectTests
     [Arguments("item.Twice", null)]
     [Arguments("item.Ids.Select(Helpers.Body).Count()", null)]
     [Arguments("item.Id.ExtensionProperty", "AM0020")]
-    [Arguments("item.Id.ExtensionMethod()", "AM0020")]
+    [Arguments("item.Id.ExtensionMethod()", null)]
     public async Task Helper_of_a_referenced_project_is_handled_like_a_helper_of_an_assembly(string expression, string? diagnostic)
     {
         var references = await ReferenceAssemblies.Net.Net90.ResolveAsync(LanguageNames.CSharp, CancellationToken.None);

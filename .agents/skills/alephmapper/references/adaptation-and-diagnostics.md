@@ -39,11 +39,14 @@ Here `Employee` and `EmployeeDto` must expose the members actually used by the t
 
 | Symptom | First things to check |
 |---|---|
-| Missing generated companion | `partial` mapper class, record, or struct; for a nested classic mapper, `partial` on every enclosing type (`AM0021`); classic `static` method with a source parameter and a single-expression body (`AM0025` when the method itself is marked) or supported C# 14 instance extension member; appropriate attributes, source receiver, installed analyzer and compiler compatibility |
+| Missing generated companion | `partial` mapper class, record, or struct; for a nested classic mapper, `partial` on every enclosing type (`AM0021`); classic `static` method with a source parameter and a body that can be one expression (`=> expression`, or a block with only unchanged variables, `if` that ends with `return`/`throw`, and a final `return`) (`AM0025` when the method itself is marked) or supported C# 14 instance extension member; appropriate attributes, source receiver, installed analyzer and compiler compatibility |
 | Generated query fails EF translation | Inspect `MapExpression()`'s generated expression; verify provider support. This is distinct from C# compilation. |
 | Missing adapted member | `AM0005`–`AM0015`: inspect explicitly requested types, accessed source-member paths, destination writable members, constructor compatibility, generated name/signature conflicts and `Name` requirements |
 | Helper recursion or unsupported conditional receiver | `AM0002`, `AM0003`, `AM0013` for circular composition; `AM0016` for unsafe null-conditional receiver; `AM0017` for unsupported null-conditional policy |
-| Helper of another class is rejected | `AM0026`: its body uses a member that the mapper cannot access; make the member `internal` or move the helper into the mapper |
+| Helper stays a call and EF reads too many columns | `AM0028`: the helper has a loop or changes variables, is in another project, or uses private members of its class; rewrite its body as one expression, or pass only the needed values |
+| EF loads a whole entity for one property | `AM0029`: the property is calculated in C# and is `virtual`, uses private members or instance methods, or has an unsupported body; change the getter or write the calculation in the mapping |
+| Mapping uses a `file` type | `AM0026`: declare the type `internal` |
+| Expression is missing, but the update overload exists | `AM0027`: the mapping or an inlined helper uses syntax that expression trees do not support, such as ranges, `with`, `out var`, tuples or `["key"] = value`; rewrite that part |
 | Generated member names collide | For `AM0022`, inspect declared mapper members and other generated companions; for adapted names also inspect `AM0009`. Do not invent fallback suffixes |
 
 ## Inspect generated files

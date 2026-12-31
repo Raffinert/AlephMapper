@@ -20,5 +20,5 @@ partial class TechDebtAddressMapper
     /// </para>
     /// </remarks>
     public static global::System.Linq.Expressions.Expression<global::System.Func<global::AlephMapper.Tests.TechDebtTestAddress, string>> FormatAddressExpression() =>
-        address => address.FormattedAddress;
+        address => $"{address.Street}, {address.City}";
 }

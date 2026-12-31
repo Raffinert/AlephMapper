@@ -83,6 +83,7 @@ internal static class AdaptationMemberEmitter
         var methodInliner = CreateInliner(details, adaptation, GenerationTarget.Method, context);
         var methodBody = Inline(methodInliner, mapping, context);
         var problem = CompanionDiagnostics.FindHelperProblem(methodInliner, mapping, DiagnosticDescriptors.AdaptCircularHelper) ??
+                      CompanionDiagnostics.FindIncompatibleCall(methodInliner, mapping) ??
                       (generateMap || generateExpression ? CompanionDiagnostics.FindLoweringProblem(methodInliner, mapping) : null) ??
                       (generateExpression ? CompanionDiagnostics.FindPreservedNullConditional(methodInliner, mapping) : null);
         if (problem is not null)
@@ -102,11 +103,16 @@ internal static class AdaptationMemberEmitter
             var expressionInliner = CreateInliner(details, adaptation, GenerationTarget.Expression, context);
             expressionBody = Inline(expressionInliner, mapping, context);
 
-            // A receiver that cannot be repeated in the expression must not remove the other companions.
-            if (CompanionDiagnostics.FindLoweringProblem(expressionInliner, mapping) is { } expressionProblem)
+            // Code that cannot be a part of the expression must not remove the other companions.
+            if ((CompanionDiagnostics.FindLoweringProblem(expressionInliner, mapping) ??
+                 CompanionDiagnostics.FindUnsupportedSyntax(expressionInliner, mapping)) is { } expressionProblem)
             {
                 context.ReportDiagnostic(expressionProblem);
                 generateExpression = false;
+            }
+            else
+            {
+                CompanionDiagnostics.ReportOpaqueCalls(expressionInliner, mapping, context);
             }
         }
 
@@ -117,11 +123,13 @@ internal static class AdaptationMemberEmitter
 
         context.SuppressedDiagnostics.AddAdaptedType(adaptation.SourceType, methodBody);
         context.SuppressedDiagnostics.AddAdaptedType(adaptation.DestinationType, methodBody);
-        var sourceTypeName = TypeDisplay.ForSymbol(adaptation.SourceType, NullableAnnotation.None, details.NullablePolicy);
         var destinationTypeName = TypeDisplay.ForSymbol(adaptation.DestinationType, NullableAnnotation.None, details.NullablePolicy);
-        var parametersWithNames = string.Join(", ", new[] { sourceTypeName + " " + details.SourceName }.Concat(
+        // The adapted types are not annotated in the attribute, so the mapping decides whether null is allowed.
+        var signatureSource = SignatureType(adaptation.SourceType, mapping.Parameters[0].Type);
+        var signatureDestination = SignatureType(adaptation.DestinationType, mapping.ReturnType);
+        var parametersWithNames = string.Join(", ", new[] { signatureSource + " " + details.SourceName }.Concat(
             mapping.Parameters.Skip(1).Select(parameter =>
-                $"{TypeDisplay.ForSymbol(parameter.Type, parameter.NullableAnnotation, details.NullablePolicy)} {parameter.Name}")));
+                $"{TypeDisplay.ForSymbol(parameter.Type, parameter.NullableAnnotation, details.NullablePolicy)} {IdentifierNames.Escape(parameter.Name)}")));
 
         var accessModifier = CompanionAccessibility.GetModifier(mapping.ContainingType, mapping.MemberSymbol,
             mapping.Parameters.Skip(1).Select(parameter => parameter.Type).Concat([adaptation.SourceType, adaptation.DestinationType]));
@@ -129,19 +137,22 @@ internal static class AdaptationMemberEmitter
         if (generateMap)
         {
             var body = PrettyPrinter.Print(RewriteDestination(details, adaptation, methodBody, destinationTypeName), 2);
-            EmitMapMember(details, accessModifier, name, destinationTypeName, parametersWithNames, body, context);
+            EmitMapMember(details, accessModifier, name, signatureDestination, parametersWithNames, body, context);
         }
 
         if (generateExpression)
         {
             var body = PrettyPrinter.Print(RewriteDestination(details, adaptation, expressionBody!, destinationTypeName), 2);
-            EmitExpressionMember(details, accessModifier, name, sourceTypeName + ", " + destinationTypeName, body, context);
+            EmitExpressionMember(details, accessModifier, name, signatureSource + ", " + signatureDestination, body, context);
         }
 
         if (generateUpdate)
         {
-            EmitUpdate(details, adaptation, accessModifier, name, parametersWithNames, destinationTypeName, context);
+            EmitUpdate(details, adaptation, accessModifier, name, parametersWithNames, destinationTypeName, signatureDestination, context);
         }
+
+        string SignatureType(ITypeSymbol adapted, ITypeSymbol original) => TypeDisplay.ForSymbol(adapted,
+            adapted.IsReferenceType && original.IsReferenceType ? original.NullableAnnotation : NullableAnnotation.None, details.NullablePolicy);
     }
 
     private static bool TryReserveSignatures(
@@ -176,6 +187,7 @@ internal static class AdaptationMemberEmitter
         string name,
         string parametersWithNames,
         string destinationTypeName,
+        string signatureDestination,
         MapperGenerationContext context)
     {
         var mapping = details.Mapping;
@@ -200,9 +212,9 @@ internal static class AdaptationMemberEmitter
             return;
         }
 
-        if (CompanionDiagnostics.FindInaccessibleMember(inliner, mapping) is { } inaccessible)
+        if (CompanionDiagnostics.FindBodyProblem(inliner, mapping) is { } bodyProblem)
         {
-            context.ReportDiagnostic(inaccessible);
+            context.ReportDiagnostic(bodyProblem);
             return;
         }
 
@@ -212,8 +224,9 @@ internal static class AdaptationMemberEmitter
                 "dest",
                 adaptation.DestinationType,
                 adaptation.SourceType,
-                mapping.Parameters.Select(parameter => parameter.Name).ToArray(),
+                details.ParameterNames,
                 mapping.CollectionPolicy,
+                mapping.IgnoredMembers,
                 details.NullablePolicy,
                 lines,
                 out var failureReason))
@@ -230,7 +243,7 @@ internal static class AdaptationMemberEmitter
             return;
         }
 
-        EmitUpdateMember(details, accessModifier, name, parametersWithNames, destinationTypeName, lines, context);
+        EmitUpdateMember(details, accessModifier, name, parametersWithNames, signatureDestination, lines, context);
     }
 
     private static InliningResolver CreateInliner(
@@ -247,7 +260,7 @@ internal static class AdaptationMemberEmitter
 
     private static ExpressionSyntax Inline(InliningResolver inliner, MappingAnalysis mapping, MapperGenerationContext context)
     {
-        var body = ((ExpressionSyntax)inliner.Visit(mapping.BodyExpression)!).WithoutTrivia();
+        var body = inliner.VisitBody(mapping).WithoutTrivia();
         context.AddInlinedCode(mapping, inliner);
         return body;
     }
@@ -255,7 +268,7 @@ internal static class AdaptationMemberEmitter
     private static ExpressionSyntax RewriteDestination(
         MappingMethodDetails details, AdaptationAnalysis adaptation, ExpressionSyntax body, string destinationTypeName) =>
         AdaptedDestinationRewriter.Rewrite(
-            details.Mapping.BodyExpression,
+            details.Mapping.Body,
             body,
             details.Mapping.SemanticModel,
             details.Mapping.ReturnType,

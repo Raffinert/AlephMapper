@@ -15,6 +15,10 @@ internal sealed partial class InliningResolver
         var member = CanQuerySemanticModel(node) ? model.GetSymbolInfo(node).Symbol : null;
         if (member is IPropertySymbol property && RoslynCompatibility.IsExtensionType(property.ContainingType))
             return RewriteExtensionProperty(node, property, node.Expression);
+        if (member is IPropertySymbol { IsStatic: false } instanceProperty && CanInlineProperties && ComputedProperty.IsComputed(instanceProperty) &&
+            TryInlineProperty(node, instanceProperty, VisitOnce(node.Expression).WithoutTrivia(),
+                isSource: node.Expression is ThisExpressionSyntax || IsSourcePath(node.Expression)) is { } propertyBody)
+            return propertyBody;
         if (member is IMethodSymbol method && RoslynCompatibility.IsExtensionType(method.ContainingType) &&
             !(node.Parent is InvocationExpressionSyntax invocation && invocation.Expression == node))
             return UnsupportedExtension(node, method);
@@ -101,10 +105,12 @@ internal sealed partial class InliningResolver
 
     /// <summary>
     /// Returns whether the mapper that receives the generated code can use the symbol. The body of the mapping itself is
-    /// already there, so only the code of inlined helpers can fail this check.
+    /// already there, so apart from file-local types only the code of inlined helpers can fail this check.
     /// </summary>
     private bool IsAccessibleFromOutput(ISymbol symbol)
     {
+        if (symbol is IFieldSymbol or IPropertySymbol or IMethodSymbol or INamedTypeSymbol && SymbolHelpers.IsFileLocal(symbol))
+            return false;
         if (_context.CallStack.Count == 0 || _context.OutputType is null ||
             symbol is not (IFieldSymbol or IPropertySymbol or IMethodSymbol or INamedTypeSymbol))
             return true;

@@ -23,7 +23,9 @@ internal sealed class MappingMethodDetails
             .ToArray();
         DestinationTypeName = TypeDisplay.ForSymbol(mapping.ReturnType, mapping.ReturnType.NullableAnnotation, nullablePolicy);
         SourceTypeName = TypeDisplay.ForSymbol(mapping.ParamType, mapping.ParamType.NullableAnnotation, nullablePolicy);
-        SourceName = Escape(mapping.Parameters[0].Name);
+        MethodName = IdentifierNames.Escape(mapping.Name);
+        ParameterNames = mapping.Parameters.Select(parameter => IdentifierNames.Escape(parameter.Name)).ToArray();
+        SourceName = ParameterNames[0];
         AccessModifier = CompanionAccessibility.GetModifier(mapping.ContainingType, mapping.MemberSymbol,
             mapping.Parameters.Select(parameter => parameter.Type)
                 .Concat([mapping.ReturnType])
@@ -32,17 +34,17 @@ internal sealed class MappingMethodDetails
         // parse or bind, whatever the parameter types are. The IDs of extension block members contain '<'.
         DocumentationReference = SecurityElement.Escape(mapping.MemberSymbol.GetDocumentationCommentId());
         MethodParameterListWithNames = string.Join(", ", mapping.Parameters.Select(parameter =>
-            $"{TypeDisplay.ForSymbol(parameter.Type, parameter.NullableAnnotation, nullablePolicy)} {Escape(parameter.Name)}"));
+            $"{TypeDisplay.ForSymbol(parameter.Type, parameter.NullableAnnotation, nullablePolicy)} {IdentifierNames.Escape(parameter.Name)}"));
         ExtraExpressionParameterTypeNames = ParameterTypeNames.Skip(1).ToArray();
         ExtraExpressionParameterListWithNames = string.Join(", ", mapping.Parameters.Skip(1).Select(parameter =>
-            $"{TypeDisplay.ForSymbol(parameter.Type, parameter.NullableAnnotation, nullablePolicy)} {Escape(parameter.Name)}"));
+            $"{TypeDisplay.ForSymbol(parameter.Type, parameter.NullableAnnotation, nullablePolicy)} {IdentifierNames.Escape(parameter.Name)}"));
         LambdaParameters = mapping.Parameters.Count == 1
-            ? Escape(mapping.Parameters[0].Name)
-            : "(" + string.Join(", ", mapping.Parameters.Select(parameter => Escape(parameter.Name))) + ")";
-        ProjectionLambdaParameter = Escape(mapping.Parameters[0].Name);
+            ? SourceName
+            : "(" + string.Join(", ", ParameterNames) + ")";
+        ProjectionLambdaParameter = SourceName;
         MethodTypeParameterList = mapping.MethodSymbol.TypeParameters.Length == 0
             ? string.Empty
-            : "<" + string.Join(", ", mapping.MethodSymbol.TypeParameters.Select(static parameter => parameter.Name)) + ">";
+            : "<" + string.Join(", ", mapping.MethodSymbol.TypeParameters.Select(static parameter => IdentifierNames.EscapeType(parameter.Name))) + ">";
         MethodTypeParameterCount = mapping.MethodSymbol.TypeParameters.Length;
         MethodConstraintClauses = BuildConstraintClauses(mapping.MethodSymbol.TypeParameters, nullablePolicy);
         NullablePolicy = nullablePolicy;
@@ -52,6 +54,10 @@ internal sealed class MappingMethodDetails
     public string[] ParameterTypeNames { get; }
     public string DestinationTypeName { get; }
     public string SourceTypeName { get; }
+    /// <summary>The name of the mapping as it is written in code.</summary>
+    public string MethodName { get; }
+    /// <summary>The names of the parameters as they are written in code.</summary>
+    public string[] ParameterNames { get; }
     public string SourceName { get; }
     /// <summary>The accessibility of the companions with the same signature types as the mapping.</summary>
     public string AccessModifier { get; }
@@ -66,9 +72,6 @@ internal sealed class MappingMethodDetails
     public int MethodTypeParameterCount { get; }
     public IReadOnlyList<string> MethodConstraintClauses { get; }
     public NullablePolicy NullablePolicy { get; }
-
-    private static string Escape(string name) => Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetKeywordKind(name) !=
-        Microsoft.CodeAnalysis.CSharp.SyntaxKind.None ? "@" + name : name;
 
     private static IReadOnlyList<string> BuildConstraintClauses(
         ImmutableArray<ITypeParameterSymbol> typeParameters,
@@ -108,7 +111,7 @@ internal sealed class MappingMethodDetails
 
             if (constraints.Count > 0)
             {
-                clauses.Add($"where {typeParameter.Name} : {string.Join(", ", constraints)}");
+                clauses.Add($"where {IdentifierNames.EscapeType(typeParameter.Name)} : {string.Join(", ", constraints)}");
             }
         }
 

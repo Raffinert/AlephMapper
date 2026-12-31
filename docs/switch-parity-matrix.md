@@ -21,7 +21,7 @@ Test sources: [generator safety](../tests/AlephMapper.Tests/SemanticSafetyGenera
 | int, decimal, char, enum, string, null constants | Supported on scalar/nullable scalar inputs | `Nullable_constants_results_and_nested_scopes_match_original`, existing string normalization compilation test |
 | Overloaded equality null matching | Supported via boxed reference comparison | `Null_constant_patterns_do_not_invoke_overloaded_equality` |
 | Relational and logical/parenthesized patterns | Supported on verified scalar inputs | Existing relational SQLite and parenthesized declaration regressions; `Logical`, `Narrowing` differential mappers |
-| Type-only / declaration / var / discard | Supported | `New_patterns_generate_compilable_expressions`, property differential suite; final arm must still be `_` |
+| Type-only / declaration / var / discard | Supported | `New_patterns_generate_compilable_expressions`, property differential suite; the last arm can be any pattern when the compiler finds the switch exhaustive |
 | Empty, multiple, nested, extended, typed properties | Supported | `Property_patterns_match_original_including_nested_bindings_and_nulls`, `Property_pattern_executes_in_SQLite` |
 | Nested member bindings, helper symbols and hidden members | Supported | `Nested`, `Helper`, `Inlined_property_pattern_preserves_base_member_binding` including hidden governing path |
 | Fixed array / List<T> | Supported for SZ rank-one arrays and exact List<T> | `List_patterns_generate_compilable_expressions`, `List_patterns_match_original_at_length_boundaries`; null, lengths 0–4, captures |
@@ -35,13 +35,15 @@ Test sources: [generator safety](../tests/AlephMapper.Tests/SemanticSafetyGenera
 | Nested switches, guards and implicit branch conversions | Supported | `NestedSwitch`, `IsGuard`, `Result` differential mappers and existing cast/coalescing/guard regressions |
 | Capture-free `is` | Supported through shared converter | `IsGuard` differential mapper |
 | `x is Status.Active` with an enum value or another constant | Supported on scalar/nullable scalar inputs, generated as `==` | `Is_constant_is_generated_as_a_comparison`, `Is_constant_matches_original`, `Is_constant_executes_in_SQLite` |
-| `is` captures needing outer scope | Deferred, AM0019 | `Unrepresentable_expression_shapes_report_AM0019` |
-| Missing final unguarded `_`, including final var | Unsupported by design, AM0019 | Existing non-exhaustive test and `Unrepresentable_expression_shapes_report_AM0019` |
+| `is` captures, such as `x is { } y` and `x is not { } y` | Supported when the captured value can be read again; otherwise AM0019 | `PatternAndThrowTests`, `Unrepresentable_expression_shapes_report_AM0019` |
+| Exhaustive without `_`: `{ true => a, false => b }`, final `var` or `null` | Supported; the last arm becomes the fallback. An input that can be null needs an arm for null | `PatternAndThrowTests` |
+| Switch that does not handle every value | Unsupported by design, AM0019 | `Unrepresentable_expression_shapes_report_AM0019` |
 | NaN constant, including not NaN | Unsupported by design, AM0019 | Existing NaN negative test |
 | Boxed/object/ValueType/interface/Enum scalar comparisons | Deferred, AM0019 | Existing boxed relational test; expanded negative matrix covers nested object, IComparable constant/relational and System.Enum constant |
 | Ref-return properties | Unsupported AM0019 | `Ref_return_property_pattern_reports_AM0019`; avoids CS8153 |
 | Unknown pattern kind | Unsupported AM0019 | Converter default returns failure; unsupported list/deconstruct siblings exercise rejection without AM0004 |
-| Throw expression in expression companion | Unsupported AM0019 | `Unrepresentable_expression_shapes_report_AM0019` |
+| Throw expression in a switch arm, `?:` or `??` | Supported as a call of the generated `ExpressionThrow.Throw`; not translatable in `Where` | `PatternAndThrowTests`, including SQLite |
+| Throw expression as a lambda body | Unsupported AM0019 | `Unrepresentable_expression_shapes_report_AM0019` |
 | Adapt expression / map+expression | Supported | `Property_patterns_work_in_adapted_expression_paths` compiles both outputs |
 | Update-only non-exhaustive switch | Ordinary C# retained | Existing `Update_only_adaptation_preserves_non_exhaustive_switch` |
 | Repeated input/helper evaluation | Deliberately permitted; no purity diagnostic | Existing effectful input/argument compilation regressions |
@@ -55,8 +57,8 @@ Conceptual upstream benchmark subset: [ExpressiveSharp pattern reference](https:
 and [switch reference](https://github.com/EFNext/ExpressiveSharp/blob/main/docs/reference/switch-expressions.md).
 The property, list-prefix, positional-point, numeric-band and guarded-binding
 examples were independently exercised by the tests above; upstream generator tests
-were not imported or executed. Arbitrary Deconstruct and switch-without-discard
-behavior intentionally differ.
+were not imported or executed. Arbitrary Deconstruct behavior and switches that do
+not handle every value intentionally differ.
 
 ## Stage record
 

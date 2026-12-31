@@ -83,7 +83,7 @@ INNER JOIN "Customer" AS "c" ON "o"."CustomerId" = "c"."Id"
 dotnet add package AlephMapper
 ```
 
-Add `[Projectable]` to a `static` method with a single-expression body in a `partial` type, such as a mapper class or [the DTO itself](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md#mappings-declared-on-a-dto):
+Add `[Projectable]` to a `static` method with a body that [can be one expression](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md#mapping-bodies) in a `partial` type, such as a mapper class or [the DTO itself](https://github.com/Raffinert/AlephMapper/blob/main/docs/advanced-usage.md#mappings-declared-on-a-dto):
 
 ```csharp
 using AlephMapper;
@@ -163,7 +163,7 @@ var query = db.Employees.Select(PersonMapper.ToEmployeeDto()); // Expression ove
 
 ## Compose mappings and predicates
 
-Supported expression-bodied helpers and nested mappings can be inlined at compile time:
+Supported helpers, nested mappings and calculated properties are inlined at compile time:
 
 ```csharp
 public static partial class OrderMapper
