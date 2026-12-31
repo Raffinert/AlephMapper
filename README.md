@@ -187,7 +187,26 @@ var orders = await db.Orders
     .ToListAsync();
 ```
 
-A `[Projectable]` method returning `bool` also generates an `Expression<Func<T, bool>>` factory for `Where`. AlephMapper expands **statically known** composition during compilation; for dynamic runtime composition, use an expression-building library such as [Raffinert.Expressions](https://github.com/Raffinert/Expressions).
+A `[Projectable]` method returning `bool` also generates an `Expression<Func<T, bool>>` factory for `Where`.
+
+### Build queries at runtime
+
+AlephMapper expands composition that is known at compile time. When the shape of a query depends on user input, such as optional filters or a list of search terms, combine the generated expressions with our companion library [Raffinert.Expressions](https://github.com/Raffinert/Expressions):
+
+```csharp
+using Raffinert.Expressions;
+
+// IsOpen and ToDto are ordinary [Projectable] methods.
+var filter = Expr<Order>.Create(OrderMapper.IsOpenExpression())
+    .AndIf(minAmount is not null, order => order.Amount >= minAmount);
+
+var orders = await db.Orders
+    .Where(filter)
+    .Select(OrderMapper.ToDtoExpression())
+    .ToListAsync();
+```
+
+The amount condition is in the SQL only when `minAmount` has a value. The library also has a `PredicateBuilder<T>` for `Or` chains, and can add, replace or remove members of a projection.
 
 ## Modern C# support
 
@@ -261,6 +280,7 @@ These libraries overlap, but start from different places. The main question is w
 - **You want members matched by name.** Mapperly does this and reports members it could not map. AlephMapper maps only what you assign and does not warn about a forgotten DTO property.
 - **You do not want to write DTOs.** Facet generates them from your domain model.
 - **You want to call computed members directly inside any query.** Projectables and its successor ExpressiveSharp do this. With AlephMapper, you pass a generated expression to the query explicitly.
+- **You need to build expressions at runtime.** [Raffinert.Expressions](https://github.com/Raffinert/Expressions) does this, and [works together with AlephMapper](https://github.com/Raffinert/AlephMapper#build-queries-at-runtime).
 
 Compared with each project's public documentation in December 2026. Corrections are welcome as [issues](https://github.com/Raffinert/AlephMapper/issues).
 
