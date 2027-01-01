@@ -28,8 +28,26 @@ internal sealed partial class InliningResolver
     private SyntaxNode RewriteExtensionProperty(ExpressionSyntax node, IPropertySymbol property,
         ExpressionSyntax receiver, bool receiverAlreadyVisited = false)
     {
+        if (InliningOptOut.IsNotInlined(property)) return CallExtensionGetter(node, property, receiver, receiverAlreadyVisited);
         if (!catalog.TryGetProperty(property, out var mapping)) return UnsupportedExtension(node, property);
         return ExpandExtension(node, mapping, BindExtensionReceiver(mapping, receiver, receiverAlreadyVisited));
+    }
+
+    /// <summary>
+    /// Calls the getter as the static method <c>Extensions.get_Property(receiver)</c>, because an expression tree cannot
+    /// contain an extension property.
+    /// </summary>
+    private SyntaxNode CallExtensionGetter(ExpressionSyntax node, IPropertySymbol property, ExpressionSyntax receiver, bool receiverAlreadyVisited)
+    {
+        if (property.GetMethod is not { } getter) return UnsupportedExtension(node, property);
+        ReportInaccessible(property);
+        if (!property.IsStatic) CheckKeptGetter(node, getter, receiver);
+        var value = receiverAlreadyVisited || property.IsStatic ? receiver : VisitOnce(receiver);
+        return InvocationExpression(
+                MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression,
+                    ParseName(QualifiedName(property.ContainingType.ContainingType)), IdentifierName(getter.Name)),
+                property.IsStatic ? ArgumentList() : ArgumentList(SingletonSeparatedList(Argument(value.WithoutTrivia()))))
+            .WithTriviaFrom(node);
     }
 
     private Dictionary<IParameterSymbol, ExpressionSyntax> BindExtensionReceiver(MappingAnalysis mapping,

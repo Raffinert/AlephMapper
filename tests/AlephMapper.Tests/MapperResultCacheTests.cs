@@ -75,6 +75,10 @@ public class MapperResultCacheTests
     [Arguments("Container.cs", "new int[0]", "_items")]
     [Arguments("AddressExtensions.cs", "=> order.Place", "=> order.Place ?? new Address()")]
     [Arguments("Sums.cs", "public class Sums {", "public class Sums { [AlephMapper.Projectable] public static int Other(int x) => x;")]
+    [Arguments("Helpers.cs", "public static string Format", "[AlephMapper.NotInlined] public static string Format")]
+    [Arguments("Inner.cs", "public static string Trim", "[AlephMapper.NotInlined] public static string Trim")]
+    [Arguments("Source.cs", "public int Total", "[AlephMapper.NotInlined] public int Total")]
+    [Arguments("Source.cs", "public int Total", "[AlephMapper.NotInlined(SuppressFullLoadWarning = true)] public int Total")]
     public async Task Edit_that_a_mapper_depends_on_changes_its_code(string file, string before, string after)
     {
         var (edited, rebuilt, original) = await Edit(file, before, after);

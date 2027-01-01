@@ -1642,7 +1642,7 @@ public class CompanionCompilationTests
             public static TokenDto Map(Token t) => new() { 
         """ + assignment + " }; }");
 
-    private static async Task<(string Generated, Diagnostic[] Diagnostics)> Generate(
+    internal static async Task<(string Generated, Diagnostic[] Diagnostics)> Generate(
         string source, LanguageVersion version = LanguageVersion.Latest)
     {
         var parseOptions = CSharpParseOptions.Default

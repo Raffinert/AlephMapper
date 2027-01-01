@@ -2,6 +2,7 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using AlephMapper.Helpers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -14,6 +15,13 @@ internal sealed class OpaqueCallInfo(Location location, IMethodSymbol method, IT
     public Location Location { get; } = location;
     public IMethodSymbol Method { get; } = method;
     public ITypeSymbol ArgumentType { get; } = argumentType;
+
+    /// <summary>The name in the user's code. The members of an extension block belong to a type without a name.</summary>
+    public string Name { get; } = GetName(method);
+
+    public static string GetName(IMethodSymbol method) =>
+        (RoslynCompatibility.IsExtensionType(method.ContainingType) ? method.ContainingType.ContainingType : method.ContainingType).Name +
+        "." + (method.AssociatedSymbol ?? method).Name;
 }
 
 /// <summary>
@@ -29,20 +37,16 @@ internal sealed partial class InliningResolver
     private SyntaxNode? KeepCall(InvocationExpressionSyntax node, IMethodSymbol method)
     {
         if (options.Target == GenerationTarget.Expression) FindOpaqueCalls(node, method);
-        if (options.AdaptedSource is not null && IsHelper(method)) FindIncompatibleArguments(node, method);
+        if (options.AdaptedSource is not null && IsHelper(method)) FindIncompatibleArguments(node, method, GetArguments(node, method));
         return base.VisitInvocationExpression(node);
     }
 
     private void FindOpaqueCalls(InvocationExpressionSyntax node, IMethodSymbol method)
     {
-        if (IsHelper(method))
+        if (IsHelper(method) && !InliningOptOut.SuppressesWarning(method))
         {
             foreach (var argument in GetArguments(node, method))
-            {
-                if (!IsSourcePath(argument) || model.GetTypeInfo(argument).Type is not { } type || !IsSourceObject(type)) continue;
-                _context.OpaqueCalls.Add(new OpaqueCallInfo(node.GetLocation(), method, type));
-                break;
-            }
+                if (TryAddOpaqueCall(node, method, argument)) break;
         }
 
         // A method group, such as Select(Settings.From), is called with every item.
@@ -50,23 +54,42 @@ internal sealed partial class InliningResolver
         {
             if (argument.Expression is SimpleNameSyntax or MemberAccessExpressionSyntax &&
                 ResolveMethodGroupSymbol(argument.Expression) is { Parameters.Length: > 0 } group &&
-                IsHelper(group) && IsSourceObject(group.Parameters[0].Type))
+                IsHelper(group) && !InliningOptOut.SuppressesWarning(group) && IsSourceObject(group.Parameters[0].Type))
                 _context.OpaqueCalls.Add(new OpaqueCallInfo(argument.Expression.GetLocation(), group, group.Parameters[0].Type));
         }
     }
 
+    /// <summary>Checks a getter of an extension block that stays a call. The receiver of <c>?.</c> is before the operator.</summary>
+    private void CheckKeptGetter(ExpressionSyntax node, IMethodSymbol getter, ExpressionSyntax receiver)
+    {
+        if (node is MemberBindingExpressionSyntax)
+        {
+            if (node.Parent is not ConditionalAccessExpressionSyntax access) return;
+            receiver = access.Expression;
+        }
+        if (options.Target == GenerationTarget.Expression && !InliningOptOut.SuppressesWarning(getter)) TryAddOpaqueCall(node, getter, receiver);
+        if (options.AdaptedSource is not null) FindIncompatibleArguments(node, getter, [receiver]);
+    }
+
+    private bool TryAddOpaqueCall(ExpressionSyntax node, IMethodSymbol method, ExpressionSyntax argument)
+    {
+        if (!CanQuerySemanticModel(argument) || !IsSourcePath(argument) || model.GetTypeInfo(argument).Type is not { } type || !IsSourceObject(type)) return false;
+        _context.OpaqueCalls.Add(new OpaqueCallInfo(node.GetLocation(), method, type));
+        return true;
+    }
+
     /// <summary>Finds arguments that have another type in an adapted mapping. An inlined body does not need the original type.</summary>
-    private void FindIncompatibleArguments(InvocationExpressionSyntax node, IMethodSymbol method)
+    private void FindIncompatibleArguments(ExpressionSyntax node, IMethodSymbol method, IEnumerable<ExpressionSyntax> arguments)
     {
         // The compiler can choose other type arguments or another overload for the adapted type.
         if (method.IsGenericMethod || method.ContainingType.GetMembers(method.Name).Length > 1) return;
-        foreach (var argument in GetArguments(node, method))
+        foreach (var argument in arguments)
         {
             if (TryGetSourcePath(argument) is null || GetActualType(argument) is not { } actual ||
                 model.GetTypeInfo(argument).ConvertedType is not { } expected ||
                 model.Compilation.ClassifyConversion(actual, expected) is { IsImplicit: true }) continue;
             _context.IncompatibleCalls.Add((node.GetLocation(),
-                $"the helper '{method.ContainingType.Name}.{method.Name}' cannot be inlined and does not accept '{actual.ToDisplayString()}'"));
+                $"the helper '{OpaqueCallInfo.GetName(method)}' is not inlined and does not accept '{actual.ToDisplayString()}'"));
             return;
         }
     }
@@ -74,12 +97,12 @@ internal sealed partial class InliningResolver
     private static IEnumerable<ExpressionSyntax> GetArguments(InvocationExpressionSyntax node, IMethodSymbol method)
     {
         var arguments = node.ArgumentList.Arguments.Select(static argument => argument.Expression);
-        return method.ReducedFrom is not null && node.Expression is MemberAccessExpressionSyntax access ? arguments.Prepend(access.Expression) : arguments;
+        return (method.ReducedFrom is not null || RoslynCompatibility.IsExtensionType(method.ContainingType)) && node.Expression is MemberAccessExpressionSyntax access ? arguments.Prepend(access.Expression) : arguments;
     }
 
     /// <summary>Whether the method is not known to LINQ providers.</summary>
     private static bool IsHelper(IMethodSymbol method) =>
-        (method.IsStatic || method.ReducedFrom is not null) && !IsFrameworkType(method.ContainingType) &&
+        (method.IsStatic || method.ReducedFrom is not null || RoslynCompatibility.IsExtensionType(method.ContainingType)) && !IsFrameworkType(method.ContainingType) &&
         !(method.ReducedFrom ?? method).GetAttributes().Any(static attribute => attribute.AttributeClass?.Name == "DbFunctionAttribute");
 
     /// <summary>Whether the expression is a parameter, or an object that is read from it.</summary>

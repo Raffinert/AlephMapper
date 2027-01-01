@@ -60,7 +60,7 @@ internal sealed partial class InliningResolver
             }
         }
 
-        if (isSource && IsSourceObject(property.ContainingType)) _context.OpaqueProperties.Add((node.GetLocation(), property));
+        if (isSource && IsSourceObject(property.ContainingType) && !InliningOptOut.SuppressesWarning(property)) _context.OpaqueProperties.Add((node.GetLocation(), property));
         return null;
     }
 

@@ -27,6 +27,7 @@ Evidence: [generator tests](../tests/AlephMapper.Tests/ExtensionMemberTests.cs),
 | Bodies `{ return ...; }`, `get { ... }`, variables and early returns | Same as classic mappings | Pass | Pass | Not asserted | CSharp14_extension_factories_compile_and_match_source |
 | Optional parameters | Factory requires them; an omitted argument of a helper gets its default | Pass | Pass | Not asserted | Same |
 | Method whose body cannot be used, or from another assembly | Stays a call, like a classic helper | Pass | Pass | N/A | Same; Helper_of_a_referenced_project_is_handled_like_a_helper_of_an_assembly |
+| `[NotInlined]` method or property | Stays a call; a property calls its getter | Pass | Pass | Pass | Member_stays_without_a_warning; Members_that_are_not_inlined_run_in_memory_with_the_whole_object |
 | Bound extension method group | Skip companion; use explicit lambda | Pass | N/A | N/A | AM0020; Bound_extension_method_groups_report_diagnostic |
 | Ignore / Rewrite null strategy | Existing behavior plus receiver conversion | Pass | Pass | Not asserted | Nested receivers and Base/Derived hidden member regression |
 | None null strategy | Skip expression | Pass | N/A | N/A | AM0017; NullConditional_None_keeps_its_diagnostic_for_extension_members |

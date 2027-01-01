@@ -88,7 +88,7 @@ internal static class CompanionDiagnostics
         // The rewriter can visit a call more than once.
         foreach (var call in inliner.OpaqueCalls.GroupBy(static call => call.Location).Select(static calls => calls.First()))
             context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.OpaqueHelperCall, call.Location, mapping.Name,
-                call.Method.ContainingType.Name + "." + call.Method.Name, call.ArgumentType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+                call.Name, call.ArgumentType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
         ReportOpaqueProperties(inliner, mapping, context);
     }
 

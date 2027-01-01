@@ -237,7 +237,7 @@ public static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor OpaqueHelperCall = new(
         "AM0028",
         "Helper that receives a whole object is not inlined",
-        "The expression for '{0}' calls '{1}' with a whole '{2}', because the helper cannot be inlined: EF Core reads all columns of '{2}' and cannot translate the call",
+        "The expression for '{0}' calls '{1}' with a whole '{2}', because the helper is not inlined: EF Core reads all columns of '{2}' and cannot translate the call",
         "AlephMapper",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
@@ -246,7 +246,7 @@ public static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor OpaqueProperty = new(
         "AM0029",
         "Calculated property is not inlined",
-        "The expression for '{0}' reads '{1}', which is calculated in C# and cannot be inlined: EF Core loads the whole '{2}' to calculate it",
+        "The expression for '{0}' reads '{1}', which is calculated in C# and is not inlined: EF Core loads the whole '{2}' to calculate it",
         "AlephMapper",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
