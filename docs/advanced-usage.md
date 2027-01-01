@@ -242,23 +242,34 @@ An update method treats an inlined object like one written in the mapping: `dest
 
 ## Members that must not be inlined
 
-`[NotInlined]` keeps a method or a calculated property in the generated code. Use it when EF Core must run the member in memory, for example because the provider cannot translate its body:
+Most helpers do not need this section. Inlining lets EF Core read only the columns that a helper uses. Code that the database cannot run, such as `Convert.ToHexString(...)`, is not a reason to avoid it: in the final `Select`, EF Core runs that part in memory anyway.
+
+`[NotInlined]` keeps the call of a method, or the read of a calculated property, in the generated code. EF Core then runs the whole member in memory:
 
 ```csharp
-public static class TokenHelpers
+public static class ArticleHelpers
 {
     [NotInlined]
-    public static string Mask(string hash) => Convert.ToHexString(Encoding.UTF8.GetBytes(hash))[..8];
+    public static string Heading(string title) => title.ToUpper();
 
     [NotInlined(SuppressFullLoadWarning = true)]
-    public static string Describe(Token token) => string.Format("{0} ({1})", token.Name, token.CreatedAt);
+    public static string Describe(Article article) => string.Format("{0} ({1})", article.Title, article.CreatedAt);
 }
 ```
 
+Use it when:
+
+- **The database gives another result than C#.** SQLite translates `title.ToUpper()` to `upper(...)`, which changes only ASCII letters: `éa` becomes `éA`. The kept call returns `ÉA`. Letter case, string comparison, rounding and dates can differ in other databases too.
+- **EF Core cannot translate a query inside the helper.** It throws for `tags.Where(tag => tag.Name.Normalize() != "draft")`, even in the final `Select`. Keep the helper and pass it the collection, `JoinNames(article.Tags)`, so that EF Core loads the items.
+- **An inlined argument is calculated several times.** With `Level(article.Tags.Sum(tag => tag.Weight))`, a helper that compares its parameter with three limits puts three subqueries into the SQL. The kept call needs one.
+- **Loading the whole object is intended.** `SuppressFullLoadWarning = true` turns off the warning described below, also for members that AlephMapper cannot inline anyway, such as a helper with a loop or a `virtual` property.
+
+Keep in mind:
+
 - The attribute works for static methods, `this` extension methods, C# 14 extension methods and properties, and calculated properties of an object. It has no effect on a property that is not calculated.
 - EF Core runs the member in the final `Select`. It cannot translate it in `Where` or `OrderBy`.
-- EF Core does not see what the member reads, so it loads the whole object that the member receives, without related objects that the query does not include. [`AM0028`](diagnostics.md#am0028) or [`AM0029`](diagnostics.md#am0029) reports it. Pass only the needed values, such as `Mask(token.Hash)`, or set `SuppressFullLoadWarning = true` when loading the object is intended. This turns off the warning for every use of the member.
-- `SuppressFullLoadWarning` also helps for members that AlephMapper cannot inline anyway, such as a helper with a loop or a `virtual` property. It works for a helper of another project that uses AlephMapper.
+- EF Core does not see what the member reads, so it loads all columns of an object that the member receives. [`AM0028`](diagnostics.md#am0028) or [`AM0029`](diagnostics.md#am0029) reports it. Pass only the needed values, such as `Heading(article.Title)`, or set `SuppressFullLoadWarning = true`. This turns off the warning for every use of the member, also when the member belongs to another project that uses AlephMapper.
+- Related objects of that object are not loaded, and there is no error: `article.Tags` is empty in the member, unless the query has `Include(article => article.Tags)`.
 - With `[Projectable]` on the same method, its own expression is still generated, and other mappings call the method.
 - Update methods call the member too, so an object that it returns replaces the one in the destination.
 - An expression tree cannot contain a C# 14 extension property, so the generated code calls its getter: `token.Label` becomes `TokenExtensions.get_Label(token)`.
