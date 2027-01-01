@@ -74,6 +74,8 @@ public static partial class Mapper
     [Projectable] public static int ThroughClassic(Source value) => value.Number.ClassicExtension();
     [Projectable] public static int CalculatedProperty(Shape value) => value.Area + 1;
     [Projectable] public static int CalculatedFromField(Shape value) => value.TagCount;
+    [NotInlined(SuppressFullLoadWarning = true)] public static int Measure(Shape value) => value.Width + 1;
+    [Projectable] public static int KeptCall(Shape value) => Measure(value);
     [Projectable] public static int Block(Shape value)
     {
         if (value.Width < 0) throw new ArgumentException("Width");
@@ -103,6 +105,7 @@ public static partial class Extensions
     {
         [Projectable] public int Squared => value * value;
         [Projectable] public int Add(int amount) => value + amount;
+        [NotInlined] public int Kept => value + 7;
     }
     extension(Source source)
     {
@@ -111,6 +114,7 @@ public static partial class Extensions
             Generate = AdaptGeneration.Map | AdaptGeneration.Expression | AdaptGeneration.Update)]
         public Destination Copy(string prefix) => new() { Name = prefix + source.Name, Number = source.Number };
     }
+    [Projectable] public static int KeptProperty(Source value) => value.Number.Kept;
     [Projectable] public static int Composed(Source value) => value.Number.Squared + value.Number.Add(3);
 }
 #endif
@@ -146,6 +150,8 @@ public static class Program
             Equal(Extensions.SquaredExpression().Compile()(n), n.Squared);
             Equal(Extensions.AddExpression(3).Compile()(n), n.Add(3));
             Equal(Extensions.ComposedExpression().Compile()(source), Extensions.Composed(source));
+            Equal(Extensions.KeptPropertyExpression().Compile()(source), Extensions.KeptProperty(source));
+            Equal(Extensions.KeptPropertyExpression().ToString().Contains("get_Kept"), true);
             var copied = new Destination();
             Equal(ReferenceEquals(Extensions.Copy(source, "!", copied), copied), true);
             Equal(copied.Name, "!Ada");
@@ -169,6 +175,8 @@ public static class Program
         {
             Equal(Mapper.CalculatedPropertyExpression().Compile()(shape), Mapper.CalculatedProperty(shape));
             Equal(Mapper.BlockExpression().Compile()(shape), Mapper.Block(shape));
+            Equal(Mapper.KeptCallExpression().Compile()(shape), Mapper.KeptCall(shape));
+            Equal(Mapper.KeptCallExpression().ToString().Contains("Measure"), true);
             Equal(Mapper.CalculatedFromFieldExpression().Compile()(shape), Mapper.CalculatedFromField(shape));
             Equal(Mapper.CalculatedFromFieldExpression().ToString().Contains("TagCount"), false);
         }

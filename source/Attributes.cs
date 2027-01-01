@@ -176,6 +176,26 @@ internal sealed class AdaptAttribute : Attribute
 }
 
 /// <summary>
+/// Keeps calls of a method, or reads of a calculated property, in the generated code. Without the attribute, they are
+/// replaced with the body of the member.
+/// </summary>
+/// <remarks>
+/// A LINQ provider does not see what the member does. It runs the member in memory in the final <c>Select</c>, and cannot
+/// translate it elsewhere, for example in <c>Where</c>. The expression of a member that also has
+/// <see cref="ProjectableAttribute"/> is still generated.
+/// </remarks>
+[Embedded]
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
+internal sealed class NotInlinedAttribute : Attribute
+{
+    /// <summary>
+    /// Gets or sets whether <c>AM0028</c> and <c>AM0029</c> are not reported for the member. Set it when reading all
+    /// columns of the object that the member receives is intended.
+    /// </summary>
+    public bool SuppressFullLoadWarning { get; set; }
+}
+
+/// <summary>
 /// Defines the policy for handling collection updates during mapping operations
 /// </summary>
 [Embedded]

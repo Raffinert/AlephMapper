@@ -32,8 +32,15 @@ internal sealed class MappingCatalog(
         return false;
     }
 
+    /// <summary>Returns the body that replaces a call. A method that must not be inlined has none.</summary>
     public bool TryGetValue(IMethodSymbol method, out MappingAnalysis mapping)
     {
+        if (InliningOptOut.IsNotInlined(method))
+        {
+            mapping = null!;
+            return false;
+        }
+
         var normalizedMethod = SymbolHelpers.Normalize(method);
         if (mappings.TryGetValue(normalizedMethod, out mapping))
         {
